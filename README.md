@@ -211,7 +211,7 @@ The v0.5.0 Linux executable runs discovery, Parquet scans, model checks, baselin
 <details>
 <summary><strong>Build the binary and test it without Python</strong></summary>
 
-On Linux x86-64, install a C++17 toolchain, Make, curl, unzip, OpenSSL development files, zlib and zstd development files. The [Makefile](Makefile) verifies pinned DuckDB static libraries and nlohmann/json headers.
+On Linux x86-64, install a C++17 toolchain, Make, curl, unzip, OpenSSL development files, zlib and zstd development files. On Ubuntu 26.04, also install `libjitterentropy3-dev` for static OpenSSL linkage. The [Makefile](Makefile) verifies pinned DuckDB static libraries and nlohmann/json headers.
 
 ```bash
 make test-native

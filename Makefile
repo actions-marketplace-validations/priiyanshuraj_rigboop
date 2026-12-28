@@ -2,6 +2,8 @@
 CXX ?= g++
 DEPS ?= build/deps
 BIN := build/native/rigboop
+# Ubuntu 26.04 builds libcrypto with the jitter entropy provider.
+JITTER := $(wildcard /usr/lib/x86_64-linux-gnu/libjitterentropy.a)
 DUCK := https://github.com/duckdb/duckdb/releases/download/v1.5.6/static-libs-linux-amd64.zip
 JSON := https://raw.githubusercontent.com/nlohmann/json/v3.12.0/single_include/nlohmann/json.hpp
 .PHONY: native test-native
@@ -24,8 +26,8 @@ build/native/rigboop.o: rigboop.cpp native.hpp serial.hpp virtual.hpp recording.
 	mkdir -p build/native
 	$(CXX) -O2 -std=c++17 -Wall -Wextra -I$(DEPS) -c $< -o $@
 
-$(BIN): build/native/rigboop.o
-	$(CXX) -static -s $< -o $@ -Wl,--start-group $(DEPS)/*.a -Wl,--end-group -lcrypto -lz -lzstd -pthread -ldl -lm
+$(BIN): build/native/rigboop.o Makefile
+	$(CXX) -static -s $< -o $@ -Wl,--start-group $(DEPS)/*.a -Wl,--end-group -lcrypto $(JITTER) -lz -lzstd -pthread -ldl -lm
 
 test-native: native
 	sh test-native.sh $(BIN)
