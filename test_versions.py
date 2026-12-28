@@ -59,3 +59,31 @@ class ProjectTests(unittest.TestCase):
         self.cli("diff", path, path, path, code=2)
         self.cli("diff", path, path, "--live", code=2)
         self.cli("diff", path, self.root / "rig.json", code=2)
+
+    def test_steps_across_shards_and_episode_reset(self):
+        import make_demo
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+        root = self.work / "shards"
+        make_demo.create(root)
+        shard = root / "data/chunk-000/file-001.parquet"
+        table = pq.read_table(shard)
+        rows = table.to_pylist()
+        rows[0]["action"][0] = 10.0
+        for row in rows[1:]:
+            row["action"][0] += 50.0
+        pq.write_table(pa.Table.from_pylist(rows, schema=table.schema), shard)
+        data = self.cli("scan", root, "--max-step", "8")
+        self.assertEqual(data["dataset"]["peak_action_steps"][0], dict(step=8, episode=0, frame=3))
+        bad = self.cli("analyze", root, "--max-step", "7.99", code=1)
+        self.assertEqual(bad["issues"]["action.step"]["count"], 1)
+
+    def test_step_workflow(self):
+        for limit in ("-1", "NaN", "1.0x", "true"):
+            self.cli("scan", self.root, "--max-step", limit, code=2)
+        self.cli("analyze", self.root, "--max-step", "0", "--ci", code=1)
+        path = self.root / ".github/workflows/rigboop.yml"
+        self.assertFalse(path.exists())
+        self.cli("analyze", self.root, "--max-step", "1", "--ci")
+        self.assertIn("max-step: '1.0'", path.read_text())
+        self.assertIn("action_step", path.read_text())

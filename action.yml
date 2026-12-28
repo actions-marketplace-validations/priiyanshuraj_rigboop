@@ -7,6 +7,9 @@ inputs:
   require:
     description: Comma-separated checks that must run
     default: dataset
+  max-step:
+    description: Optional nonnegative per-frame action change limit in dataset units
+    default: ''
 runs:
   using: composite
   steps:
@@ -25,8 +28,11 @@ runs:
     - name: Check local artifacts
       shell: bash
       env:
+        MAX_STEP: ${{ inputs.max-step }}
         PROJECT_ROOT: ${{ inputs.root }}
         REQUIRED_CHECKS: ${{ inputs.require }}
       run: |
         set -euo pipefail
-        rigboop analyze --require "$REQUIRED_CHECKS" -- "$PROJECT_ROOT"
+        args=(analyze --require "$REQUIRED_CHECKS")
+        if [[ -n "$MAX_STEP" ]]; then args+=(--max-step "$MAX_STEP"); fi
+        rigboop "${args[@]}" -- "$PROJECT_ROOT"

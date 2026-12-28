@@ -1,5 +1,9 @@
 # Rigboop release history
 
+## v0.8.0 · Action continuity
+
+Minima and maxima can hide one abrupt jump. Scans now locate the peak step per joint. Set `--max-step` on scan or analyze to enforce a maximum, including across shard boundaries. The generated workflow retains that limit.
+
 ## v0.7.0 · Calibration diffs
 
 A changed fingerprint tells you a motor changed but hides the exact amount. Compare two saved SO-101 calibrations with `rigboop diff before.json after.json`. It reports every changed setting, the old and new values and the signed delta.

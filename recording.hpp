@@ -73,7 +73,29 @@ inline J cameras(const J &features) {
     }
     return out;
 }
+struct Peak {
+    double value=-1;
+    int64_t episode=-1,frame=-1;
+};
 struct Recording {
+    std::vector<double> prior;
+    std::vector<Peak> peaks;
+    double max_step=-1;
+    void step(size_t joint,double value,int64_t episode,int64_t frame,Report &r) {
+        const double prev=prior[joint];
+        prior[joint]=value;
+        if (!std::isfinite(prev) || !std::isfinite(value)) return;
+        double delta=std::abs(value-prev);
+        need(std::isfinite(delta),"Action step overflow");
+        if (delta>peaks[joint].value) peaks[joint]={delta,episode,frame};
+        if (max_step>=0 && delta>max_step) {
+            const J &order=names.at(action);
+            string label=order.is_array()?order.at(joint).get<string>():to_string(joint);
+            r.fail("action.step",label+" episode "+to_string(episode)+" frame "+to_string(frame)+
+                   " step "+J(delta).dump()+" > "+J(max_step).dump());
+        }
+    }
+
     J info,views,names=J::object(),ranges=J::object();
     std::vector<fs::path> shards;
     std::map<string,std::vector<Range>> limits;
@@ -109,6 +131,8 @@ struct Recording {
             if (e.is_regular_file() && e.path().extension()==".parquet") shards.push_back(e.path());
         need(!shards.empty(),"No data Parquet shards");
         std::sort(shards.begin(),shards.end());
+        prior.assign(limits.at(action).size(),NAN);
+        peaks.resize(prior.size());
         Database db;
         for (const auto &file : shards) read_shard(db,file,r);
         r.match("count.frames","frames",info.at("total_frames"),count);
@@ -119,7 +143,20 @@ struct Recording {
         r.data["dataset"]={{"frames",count},{"episodes",traces.size()},{"shards",shards.size()},
             {"robot_type",info.value("robot_type",J(nullptr))},{"fps",info.at("fps")},
             {"episode_lengths",lengths},{"names",names},{"ranges",ranges},{"cameras_hwc",views}};
+        auto &summary=r.data["dataset"]["peak_action_steps"];
+        summary=J::array();
+        for (size_t i=0;i<peaks.size();++i) {
+            auto &p=peaks[i];
+            if (p.value<0) summary.push_back(nullptr);
+            else summary.push_back({{"step",p.value},{"episode",p.episode},{"frame",p.frame}});
+        }
         r.checked("dataset");
+        if (max_step>=0) {
+            r.data["max_step"]=max_step;
+            if (std::any_of(peaks.begin(),peaks.end(),[](const Peak &p){return p.value<0;}))
+                r.fail("action.no_pairs","Need consecutive frames in at least one episode");
+            r.checked("action_step");
+        }
     }
     void read_shard(Database &db,const fs::path &file,Report &r) {
         Query q;
@@ -155,11 +192,15 @@ struct Recording {
                 auto where=[&]{return file.filename().string()+" row "+to_string(count);};
                 if (!index.valid(i) || index.get<int64_t>(i)!=count) r.fail("index.global",where());
                 const int64_t ep=episodes.valid(i)?episodes.get<int64_t>(i):-1;
-                if (ep<0 || ep>=expected_episodes) {r.fail("index.episode",where());continue;}
+                if (ep<0 || ep>=expected_episodes) {r.fail("index.episode",where());std::fill(prior.begin(),prior.end(),NAN);continue;}
                 if (ep!=previous && traces.count(ep)) r.fail("episode.fragmented",where());
+                if (ep!=previous) std::fill(prior.begin(),prior.end(),NAN);
                 previous=ep;
                 Trace &trace=traces[ep];
-                if (!frames.valid(i) || frames.get<int64_t>(i)!=trace.n) r.fail("index.frame",where());
+                if (!frames.valid(i) || frames.get<int64_t>(i)!=trace.n) {
+                    r.fail("index.frame",where());
+                    std::fill(prior.begin(),prior.end(),NAN);
+                }
                 double t=time.valid(i)?(tt==DUCKDB_TYPE_FLOAT?time.get<float>(i):time.get<double>(i)):NAN;
                 if (!std::isfinite(t)||t<0) {r.fail("time.invalid",where());t=NAN;}
                 else if (std::isfinite(trace.last)) {
@@ -172,12 +213,17 @@ struct Recording {
                     string k=j?action:state;
                     auto &bounds=limits.at(k);
                     auto entry=values[j].valid(i)?values[j].get<duckdb_list_entry>(i):duckdb_list_entry{0,0};
-                    if (entry.length!=bounds.size()) {r.fail("vector.width",where()+" "+k);continue;}
+                    if (entry.length!=bounds.size()) {
+                        r.fail("vector.width",where()+" "+k);
+                        if (j) std::fill(prior.begin(),prior.end(),NAN);
+                        continue;
+                    }
                     auto size=duckdb_list_vector_get_size(values[j].v);
                     need(entry.offset<=size && entry.length<=size-entry.offset,"Invalid list offsets");
                     for (size_t z=0;z<bounds.size();++z) {
                         auto p=entry.offset+z;
                         double x=inner[j].valid(p)?(doubles[j]?inner[j].get<double>(p):inner[j].get<float>(p)):NAN;
+                        if (j) step(z,x,ep,trace.n-1,r);
                         if (!std::isfinite(x)) r.fail("vector.invalid",where()+" "+k+"["+to_string(z)+"]");
                         else bounds[z].add(x);
                     }

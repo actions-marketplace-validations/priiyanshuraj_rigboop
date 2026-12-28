@@ -6,6 +6,7 @@ struct Options {
     string command,root=".";
     std::map<string,string> paths;
     string port,fault,required;
+    double max_step=-1;
     bool live=false,ci=false,json=false;
 };
 const string help=string("Rigboop ")+version+R"( | Native LeRobot preflight for Linux x86-64
@@ -16,9 +17,9 @@ const string help=string("Rigboop ")+version+R"( | Native LeRobot preflight for 
   rigboop discover
   rigboop analyze [PROJECT] [--dataset DIR] [--model PATH] [--rig FILE]
                   [--calibration FILE] [--live [--port DEVICE]] [--ci]
-                  [--weights FILE] [--baseline FILE] [--require CHECKS]
+                  [--weights FILE] [--baseline FILE] [--require CHECKS] [--max-step NUMBER]
   rigboop calibration FILE [--live [--port DEVICE]]
-  rigboop scan DATASET
+  rigboop scan DATASET [--max-step NUMBER]
   rigboop model DATASET --model CONFIG [--weights FILE]
   rigboop verify DATASET --model CONFIG --rig FILE --calibration FILE [--weights FILE]
   rigboop lock|check   (verify arguments) --baseline FILE
@@ -59,6 +60,11 @@ Options arguments(int argc,char **argv) {
         need(!value.empty() && value.rfind("--",0)!=0,"Missing value for "+a);
         if (a=="--port" && (project||file)) o.port=value;
         else if (a=="--fault" && cmd=="demo") o.fault=value;
+        else if (a=="--max-step" && (project || cmd=="scan")) {
+            J limit=parse(value);
+            need(limit.is_number() && limit>=0,"--max-step requires a nonnegative number");
+            o.max_step=limit.get<double>();
+        }
         else if (a=="--require" && project) o.required=value;
         else if (((a=="--model"||a=="--weights") && (project||verify||cmd=="model")) ||
                  ((a=="--rig"||a=="--calibration") && (project||verify)) ||
@@ -129,6 +135,8 @@ jobs:
           persist-credentials: false
           lfs: true
       - uses: priiyanshuraj/rigboop@v)"+string(version)+"\n        with:\n          require: '"+checks+"'\n";
+    if (r.data.contains("max_step"))
+        text+="          max-step: '"+r.data.at("max_step").dump()+"'\n";
     if (fs::exists(dest)) {
         need(!fs::is_symlink(dest) && fs::is_regular_file(dest) && fs::file_size(dest)==text.size(),
              "Refusing to replace existing workflow");
@@ -156,7 +164,9 @@ void run(Options o,Report &r) {
     need(!p.count("weights") || p.count("model"),"Weights require a model");
     need(!p.count("rig") || (p.count("model") && p.count("calibration")),"A rig needs model and calibration");
     need(!p.count("baseline") || p.count("rig"),"A baseline needs rig, calibration, model and recording");
+    need(has_data || o.max_step<0,"--max-step requires a dataset");
     Recording rec;
+    rec.max_step=o.max_step;
     J config,rig,cal;
     if (has_data) rec.scan(p.at("dataset"),r);
     if (p.count("model")) {
@@ -221,6 +231,10 @@ void render(const J &data) {
             std::cout<<"  "<<(names.is_array()?names.at(i).get<string>():to_string(i))<<" ";
             if (bounds.at(0).is_null()) std::cout<<"unavailable";
             else std::cout<<bounds.at(0).get<double>()<<" .. "<<bounds.at(1).get<double>();
+            const auto &peak=d.at("peak_action_steps").at(i);
+            if (!peak.is_null())
+                std::cout<<" | peak step "<<peak.at("step")<<" at episode "<<peak.at("episode")
+                         <<", frame "<<peak.at("frame");
             std::cout<<"\n";
             ++i;
         }

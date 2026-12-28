@@ -20,10 +20,10 @@ Run it locally or in a pull request. It reads LeRobot Parquet rows, exported pol
 One statically linked executable. No Python, package manager, compiler, administrator rights or running service required. The installer uses `curl`, `tar` and `sha256sum`.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/priiyanshuraj/rigboop/v0.7.0/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/priiyanshuraj/rigboop/v0.8.0/install.sh | sh
 ```
 
-[Inspect the installer](install.sh) · [Download the release archive and checksums](https://github.com/priiyanshuraj/rigboop/releases/tag/v0.7.0)
+[Inspect the installer](install.sh) · [Download the release archive and checksums](https://github.com/priiyanshuraj/rigboop/releases/tag/v0.8.0)
 
 The installer verifies the pinned SHA-256 digest and installs to `~/.local/bin/rigboop`. If that folder is outside your PATH, use the full path or run `export PATH="$HOME/.local/bin:$PATH"`. Set `RIGBOOP_BIN_DIR` to choose a different directory. Check `rigboop --engine` for **C++17 standalone**. It reads local files only.
 
@@ -72,6 +72,10 @@ Start with a single dataset. Rigboop discovers additional files as you add them.
 | A reviewed setup | Changes to files, motor calibration and device IDs | [Create a baseline](#catch-drift) |
 | A dedicated SO-101 follower | Saved offsets and position limits versus servo registers | [Read the live checks guide](#live-so-101-checks) |
 | A pull request | The checks you require on every revision | `rigboop analyze --ci` |
+
+## Find jumps in recorded actions
+
+`rigboop scan ./recording` reports the largest absolute change between adjacent action values for each joint, with the episode and destination frame. This continues across Parquet files and resets between episodes. For an explicit limit, use `rigboop analyze --max-step 5`. The number is in raw action units per frame. Choose it for your own dataset. This is a recording check, not a velocity or safety limit. `--ci` preserves the limit.
 
 ## A real mismatch
 
@@ -172,7 +176,7 @@ Run `rigboop analyze --ci` at the root of an unambiguous project. After a passin
 Already have an Ubuntu job? After checkout on a Linux x86-64 runner, add the [composite action](action.yml).
 
 ```yaml
-- uses: priiyanshuraj/rigboop@v0.7.0
+- uses: priiyanshuraj/rigboop@v0.8.0
   with:
     root: ./training-run
     require: dataset,model_config,hardware_files
@@ -224,7 +228,7 @@ See the [LeRobot SO-101 guide](https://huggingface.co/docs/lerobot/main/en/so101
 
 ## Under the hood
 
-The v0.7.0 Linux executable runs discovery, Parquet scans, model checks, baseline comparisons and the serial protocol in C++17. [The native serial client](serial.hpp) uses Linux terminal settings, exclusive advisory locking and bounded reads. [The emulator](virtual.hpp) runs on a separate pseudo-terminal. The CLI has no Python runtime dependency. The older Python implementation remains available for Hub downloads and as a reference for testing.
+The v0.8.0 Linux executable runs discovery, Parquet scans, model checks, baseline comparisons and the serial protocol in C++17. [The native serial client](serial.hpp) uses Linux terminal settings, exclusive advisory locking and bounded reads. [The emulator](virtual.hpp) runs on a separate pseudo-terminal. The CLI has no Python runtime dependency. The older Python implementation remains available for Hub downloads and as a reference for testing.
 
 <details>
 <summary><strong>Build the binary and test it without Python</strong></summary>

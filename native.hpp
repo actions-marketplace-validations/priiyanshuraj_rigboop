@@ -19,7 +19,7 @@ using J = nlohmann::json;
 using std::string;
 using std::to_string;
 namespace fs = std::filesystem;
-constexpr const char *version = "0.7.0";
+constexpr const char *version = "0.8.0";
 constexpr const char *state = "observation.state";
 constexpr const char *action = "action";
 
