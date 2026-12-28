@@ -37,3 +37,25 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(len(d["candidates"]["dataset"]), 2)
         self.cli("analyze", self.work, code=2)
         self.cli("doctor", self.root / "data", code=1)
+
+    def test_calibration_diff(self):
+        before = self.root / "calibration.json"
+        data = json.loads(before.read_text())
+        after = self.work / "new.json"
+        self.assertEqual(self.cli("diff", before, before)["changes"], [])
+        for motor in data.values():
+            motor["homing_offset"] -= 7
+        data["elbow_flex"]["drive_mode"] = 1
+        after.write_text(json.dumps(data))
+        changes = self.cli("diff", before, after, code=1)["changes"]
+        self.assertEqual(len(changes), 7)
+        self.assertEqual(changes[1], dict(joint="shoulder_lift", field="homing_offset",
+                                         before=-120, after=-127, delta=-7))
+        self.assertEqual(self.cli("diff", after, before, code=1)["changes"][1]["delta"], 7)
+
+    def test_diff_rejects_incomplete_or_invalid_inputs(self):
+        path = self.root / "calibration.json"
+        self.cli("diff", path, code=2)
+        self.cli("diff", path, path, path, code=2)
+        self.cli("diff", path, path, "--live", code=2)
+        self.cli("diff", path, self.root / "rig.json", code=2)

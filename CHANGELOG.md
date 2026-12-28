@@ -1,5 +1,9 @@
 # Rigboop release history
 
+## v0.7.0 · Calibration diffs
+
+A changed fingerprint tells you a motor changed but hides the exact amount. Compare two saved SO-101 calibrations with `rigboop diff before.json after.json`. It reports every changed setting, the old and new values and the signed delta.
+
 ## v0.6.0 · Inspectable projects
 
 The demo disappeared on exit, leaving no files to experiment with. Use `rigboop init sample` to keep a tiny synthetic recording and matching configs. Use `rigboop doctor sample` to see exactly which paths discovery considers. It flags ambiguous candidates before analysis.

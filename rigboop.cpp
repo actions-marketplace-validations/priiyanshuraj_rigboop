@@ -12,6 +12,7 @@ const string help=string("Rigboop ")+version+R"( | Native LeRobot preflight for 
   rigboop demo [--fault offset|limit|model|status|wrong-id|timeout|short|checksum]
   rigboop init NEW_DIRECTORY
   rigboop doctor [PROJECT]
+  rigboop diff BEFORE.json AFTER.json
   rigboop discover
   rigboop analyze [PROJECT] [--dataset DIR] [--model PATH] [--rig FILE]
                   [--calibration FILE] [--live [--port DEVICE]] [--ci]
@@ -30,13 +31,19 @@ Options arguments(int argc,char **argv) {
     o.command=argv[1];
     auto cmd=o.command;
     bool project=cmd=="analyze",file=cmd=="calibration",verify=cmd=="verify"||cmd=="check"||cmd=="lock";
-    need(cmd=="init"||cmd=="doctor"||project||file||verify||cmd=="scan"||cmd=="model"||cmd=="discover"||cmd=="demo","Unknown command");
+    need(cmd=="diff"||cmd=="init"||cmd=="doctor"||project||file||verify||cmd=="scan"||cmd=="model"||cmd=="discover"||cmd=="demo","Unknown command");
     std::set<string> seen;
     bool positional=false,end=false;
     for(int i=2;i<argc;++i) {
         string a=argv[i];
         if (!end && a=="--") {end=true;continue;}
         if (end || a.rfind("-",0)!=0) {
+            if (cmd=="diff") {
+                need(!o.paths.count("after"),"Expected exactly two calibration files");
+                o.paths[positional?"after":"before"]=a;
+                positional=true;
+                continue;
+            }
             need(!positional && cmd!="discover" && cmd!="demo","Unexpected argument "+a);
             positional=true;
             if (project || cmd=="init" || cmd=="doctor") o.root=a;
@@ -60,6 +67,7 @@ Options arguments(int argc,char **argv) {
         else throw std::runtime_error("Unknown option "+a);
     }
     need(project || cmd=="doctor" || cmd=="discover" || cmd=="demo" || positional,"Missing file or directory");
+    if (cmd=="diff") need(o.paths.size()==2,"Expected two calibration files");
     need(o.port.empty()||o.live,"--port requires --live");
     need(!o.live || (!o.ci && env("GITHUB_ACTIONS","").empty()),"Live checks are local only");
     need(!o.ci || o.paths.empty(),"--ci requires unambiguous automatic discovery");
@@ -130,6 +138,8 @@ jobs:
     r.data["workflow"]=dest.string();
 }
 void run(Options o,Report &r) {
+    if (o.command=="diff")
+        return diff_calibration(read_json(o.paths.at("before")),read_json(o.paths.at("after")),r);
     if (o.command=="init") return demo("",r,o.root);
     if (o.command=="doctor") return discover(o,r);
     if (o.command=="demo") return demo(o.fault,r);
@@ -221,7 +231,15 @@ void render(const J &data) {
     }
     for (auto key : {"sample","adapters","calibrations","workflow"})
         if (data.contains(key)) std::cout<<key<<" "<<data.at(key)<<"\n";
+    if (data.contains("changes")) {
+        for (const auto &c:data.at("changes")) {
+            int delta=c.at("delta");
+            std::cout<<"  "<<c.at("joint").get<string>()<<"."<<c.at("field").get<string>()<<"  "
+                     <<c.at("before")<<" -> "<<c.at("after")<<" ("<<(delta>0?"+":"")<<delta<<")\n";
+        }
+    }
     for (auto &[code,entry] : data.at("issues").items()) {
+        if (data.contains("changes") && code.rfind("calibration.",0)==0) continue;
         std::cout<<code<<" ("<<entry.at("count")<<")\n";
         for (auto &e : entry.at("examples")) std::cout<<"  "<<e.get<string>()<<"\n";
     }

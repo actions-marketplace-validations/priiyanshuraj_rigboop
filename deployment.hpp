@@ -186,4 +186,21 @@ inline void compare_lock(const J &a,const J &b,Report &r,string path="lock") {
         for (auto &[k,v] : b.items()) if (!a.contains(k)) r.fail("drift",path+"."+k+" added");
     } else if (a!=b) r.fail("drift",path+" changed");
 }
+// Compare only validated SO-101 files. A calibration diff is never a write to a servo.
+inline void diff_calibration(const J &before,const J &after,Report &r) {
+    validate_calibration(before);
+    validate_calibration(after);
+    r.data["mode"]="offline";
+    auto &changes=r.data["changes"];
+    changes=J::array();
+    for (string joint : joints) {
+        for (string field : {"drive_mode","homing_offset","range_min","range_max"}) {
+            const int a=before.at(joint).at(field),b=after.at(joint).at(field);
+            if (a==b) continue;
+            changes.push_back({{"joint",joint},{"field",field},{"before",a},{"after",b},{"delta",b-a}});
+            r.fail("calibration."+field,joint+" "+to_string(a)+" -> "+to_string(b));
+        }
+    }
+    r.checked("calibration_diff");
+}
 } // namespace rb
