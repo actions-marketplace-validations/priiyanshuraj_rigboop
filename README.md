@@ -16,6 +16,10 @@ Rigboop reads joint positions from your controller. It flags missing axes, timin
 
 [Hardware setup](HARDWARE.md) · [Review my robot](https://rigboop.vercel.app/robot) · [Deployment checks](HARDWARE.md#3-catch-a-deployment-that-differs-from-the-review)
 
+**40-second demo** · See why a simulated arm still fails preflight after the collision is fixed.
+
+https://github.com/user-attachments/assets/fbebc04e-193f-4524-b4fd-d82705486de6
+
 ## Quickstart
 
 Install the checksum-verified release into `~/.local/bin`.
