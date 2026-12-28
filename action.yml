@@ -1,5 +1,5 @@
 name: Rigboop preflight
-description: Check LeRobot recordings and deployment artifacts without opening serial ports
+description: Run the native Rigboop CLI on local LeRobot artifacts
 inputs:
   root:
     description: Directory containing the project
@@ -10,14 +10,23 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Install Rigboop
+    - name: Install native Rigboop
       shell: bash
-      run: python -m pip install "$GITHUB_ACTION_PATH"
-    - name: Check LeRobot artifacts
+      run: |
+        set -euo pipefail
+        bin_dir="$(mktemp -d "$RUNNER_TEMP/rigboop.XXXXXX")"
+        if [[ "$GITHUB_ACTION_PATH" -ef "$GITHUB_WORKSPACE" ]]; then
+          make -C "$GITHUB_ACTION_PATH" test-native
+          install -m 755 "$GITHUB_ACTION_PATH/build/native/rigboop" "$bin_dir/rigboop"
+        else
+          RIGBOOP_BIN_DIR="$bin_dir" sh "$GITHUB_ACTION_PATH/install.sh"
+        fi
+        echo "$bin_dir" >> "$GITHUB_PATH"
+    - name: Check local artifacts
       shell: bash
       env:
         PROJECT_ROOT: ${{ inputs.root }}
         REQUIRED_CHECKS: ${{ inputs.require }}
       run: |
-        set -eo pipefail
-        rigboop analyze --require="$REQUIRED_CHECKS" -- "$PROJECT_ROOT"
+        set -euo pipefail
+        rigboop analyze --require "$REQUIRED_CHECKS" -- "$PROJECT_ROOT"

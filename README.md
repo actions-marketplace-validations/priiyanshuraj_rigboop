@@ -15,15 +15,26 @@ Run it locally or in a pull request. It reads LeRobot Parquet rows, exported pol
 
 ## Quickstart
 
-### Try a broken robot without owning one
+### Install on Linux x86-64
 
-With [uv](https://docs.astral.sh/uv/) and Git on Linux, macOS or WSL, run one command.
+One statically linked executable. No Python, package manager, compiler, administrator rights or running service required. The installer uses `curl`, `tar` and `sha256sum`.
 
 ```bash
-uvx --from git+https://github.com/priiyanshuraj/rigboop.git@v0.4.2 rigboop demo --fault offset
+curl -fsSL https://raw.githubusercontent.com/priiyanshuraj/rigboop/v0.5.0/install.sh | sh
 ```
 
-A virtual SO-101 follower replies to the real serial client. We changed the elbow offset by seven ticks. Look for these lines in the report.
+[Inspect the installer](install.sh) · [Download the release archive and checksums](https://github.com/priiyanshuraj/rigboop/releases/tag/v0.5.0)
+
+The installer verifies the pinned SHA-256 digest and installs to `~/.local/bin/rigboop`. If that folder is outside your PATH, use the full path or run `export PATH="$HOME/.local/bin:$PATH"`. Set `RIGBOOP_BIN_DIR` to choose a different directory. Check `rigboop --engine` for **C++17 standalone**. It reads local files only.
+
+### Try the virtual arm
+
+```bash
+rigboop demo
+rigboop demo --fault offset
+```
+
+The first run should pass. The second changes one motor's homing offset by seven ticks. Both create a temporary two-episode Parquet recording and use the same native serial client as live mode. A virtual terminal represents the arm. No physical port is opened.
 
 ```text
 serial.homing_offset (1)
@@ -31,14 +42,13 @@ serial.homing_offset (1)
 virtual | 6/6 STS3215 motors read
 ```
 
-**Exit 1 is intentional.** Remove `--fault offset` and the same test should pass. Both runs use a temporary recording and virtual ports.
+**Exit 1 is intentional.** Other faults include `limit`, `model`, `timeout`, `checksum`, `status`, `wrong-id` and `short`.
 
 ### Check your own project
 
-Run these two commands from your project directory in a Python 3.10+ environment with Git installed.
+From the directory containing your LeRobot recording, run the following.
 
 ```bash
-python -m pip install 'git+https://github.com/priiyanshuraj/rigboop.git@v0.4.2'
 rigboop analyze
 ```
 
@@ -68,7 +78,7 @@ We paired two independent public artifacts as a negative test. The [SO-101 datas
 <details>
 <summary><strong>Reproduce the comparison from Hugging Face</strong></summary>
 
-Install the optional Hub extra and run the two checks. The second command should exit 1 with `model.camera_missing` for these revisions.
+The standalone binary takes local paths. For automatic downloads, install the Python reference in a separate virtual environment with its Hub extra and run the two checks. The second command should exit 1 with `model.camera_missing` for these revisions.
 
 ```bash
 python -m pip install 'rigboop[hub] @ git+https://github.com/priiyanshuraj/rigboop.git@v0.4.2'
@@ -103,7 +113,7 @@ rigboop analyze --dataset ./recording --model ./policy
 <details>
 <summary><strong>Build a sample project and inspect the hardware profile</strong></summary>
 
-From a repository checkout after installation, generate a new directory with two synthetic Parquet shards, a policy config, a rig and a calibration file.
+With the optional Python test dependencies installed, from a repository checkout, generate a new directory with two synthetic Parquet shards, a policy config, a rig and a calibration file.
 
 ```bash
 python make_demo.py example
@@ -126,7 +136,7 @@ The rig check requires a model config, a dataset and saved calibration. The rig 
 <details>
 <summary><strong>Supported data and model formats</strong></summary>
 
-- **LeRobot v2/v3** · Complete, zero-based recordings in shard order with `index`, `episode_index`, `frame_index`, `timestamp`, `observation.state` and `action`. Intervals more than half a frame away from the declared cadence are flagged.
+- **LeRobot v2/v3** · Complete, zero-based recordings with int64 indices, float32 or float64 timestamps and floating-point vectors in shard order with `index`, `episode_index`, `frame_index`, `timestamp`, `observation.state` and `action`. Intervals more than half a frame away from the declared cadence are flagged.
 - **Policy config** · LeRobot state and visual inputs with one action output. Recorded image axes are converted to channels-first order. Extra required inputs that Rigboop cannot check are reported. No video decoding, preprocessing or inference runs.
 - **ACT checkpoints** · The optional `--weights` check reads Safetensors offsets, action head weight and bias, and decoder position embedding. Supported head formats are F16, BF16, F32 and F64. The remaining model tensors are outside this shape check. For a config-only check, use `rigboop model` without `--weights`.
 - **Hardware profiles** · Single-arm position control with matching named state and action order. Hardware tick values are separate from recorded action units.
@@ -149,16 +159,16 @@ This Bash example pins the metadata, Parquet bytes, policy config, rig fields an
 
 Run `rigboop analyze --ci` at the root of an unambiguous project. After a passing check, review and commit the generated `.github/workflows/rigboop.yml`. It records the required checks so a missing file cannot silently reduce coverage.
 
-Already have an Ubuntu job? After checkout and Python setup, add the [composite action](action.yml).
+Already have an Ubuntu job? After checkout on a Linux x86-64 runner, add the [composite action](action.yml).
 
 ```yaml
-- uses: priiyanshuraj/rigboop@v0.4.2
+- uses: priiyanshuraj/rigboop@v0.5.0
   with:
     root: ./training-run
     require: dataset,model_config,hardware_files
 ```
 
-The runner needs the required files. Use fixtures or a controlled download step for private data. For multiple models or datasets, run explicit CLI commands in your job. The generated workflow uses read-only repository permissions. Live serial checks are disabled on GitHub Actions.
+The action installs the pinned native release. No Python setup step is needed. The runner needs the required files. Use fixtures or a controlled download step for private data. For multiple models or datasets, run explicit CLI commands in your job. The generated workflow uses read-only repository permissions. Live serial checks are disabled on GitHub Actions.
 
 | Exit | Meaning | What to do |
 | --- | --- | --- |
@@ -186,6 +196,8 @@ rigboop analyze --live --port /dev/ttyACM0 --calibration ./follower.json
 
 For a bus-only check, run in an empty directory with the calibration path outside it. Without `--port`, live mode requires exactly one matching adapter. Calibration discovery checks the project first and then the LeRobot cache under `robots/so_follower` or `robots/so101_follower`. It honors `HF_LEROBOT_CALIBRATION` and `HF_LEROBOT_HOME`.
 
+To check a calibration file alone, run `rigboop calibration ./follower.json`. Add `--live --port /dev/ttyACM0` to compare it with an identified follower.
+
 The client sends three addressed reads to each Feetech STS3215 motor at 1 Mbps, using IDs 1–6. It checks model 777, position limits and signed homing offset. It rejects incorrect IDs, truncated packets, checksum errors and servo error replies. It sends no register writes, torque changes or motion commands. It does not verify live cameras, drive mode or physical joint angles.
 
 See the [LeRobot SO-101 guide](https://huggingface.co/docs/lerobot/main/en/so101) for hardware setup.
@@ -194,30 +206,33 @@ See the [LeRobot SO-101 guide](https://huggingface.co/docs/lerobot/main/en/so101
 
 ## Under the hood
 
-The [C++17 scanner](scan.cpp) reads dense Arrow buffers directly. The [Python CLI](rigboop.py) handles project discovery, file loading and reporting. Unsupported layouts, nulls and suspect batches go through the reference scanner for detailed diagnostics. Installations without a working compiler can use the Python fallback. Run `rigboop --engine` to check your build.
+The v0.5.0 Linux executable runs discovery, Parquet scans, model checks, baseline comparisons and the serial protocol in C++17. [The native serial client](serial.hpp) uses Linux terminal settings, exclusive advisory locking and bounded reads. [The emulator](virtual.hpp) runs on a separate pseudo-terminal. The CLI has no Python runtime dependency. The older Python implementation remains available for Hub downloads and as a reference for testing.
 
 <details>
-<summary><strong>Benchmark, tests and development with GitNexus</strong></summary>
+<summary><strong>Build the binary and test it without Python</strong></summary>
 
-On one local run of the 5,370-frame recording above, the median warm scan took **2.54 ms with C++ enabled** and **47.30 ms with Python alone**. These are 11 in-process runs per path including Parquet reads and hashing, excluding installation, downloads and CLI startup. Results depend on the machine and data layout. The benchmark compares reports and fingerprints on every run.
+On Linux x86-64, install a C++17 toolchain, Make, curl, unzip, OpenSSL development files, zlib and zstd development files. The [Makefile](Makefile) verifies pinned DuckDB static libraries and nlohmann/json headers.
 
 ```bash
-git clone https://github.com/priiyanshuraj/rigboop.git
-cd rigboop
-python -m pip install -e .
-rigboop --engine
-python -m unittest -v
-node --test motion.test.cjs
-python benchmark.py /path/to/local/recording
+make test-native
+build/native/rigboop --engine
+build/native/rigboop demo
 ```
 
-Use a C++17 compiler for the benchmark and native parity tests. Set `RIGBOOP_PURE_PYTHON=1` during installation to skip native compilation. Node.js 20+ is used for the playground tests. The virtual arm also supports `limit`, `model`, `timeout`, `checksum`, `status`, `wrong-id` and `short` faults.
+The shell tests run the binary with an empty tool search path. For the optional cross-implementation regression suite, install the Python reference with `python -m pip install .`, then run `python -m unittest -v` and `node --test motion.test.cjs`. The tests compare the CLI against existing fixtures and check the wire protocol with a separately implemented virtual arm. These tests do not establish physical hardware compatibility.
 
-To inspect callers before changing the scanner, run [GitNexus](https://github.com/abhigyanpatwari/GitNexus) from the repository root. Its index stays local and is excluded from version control.
+The Python distribution keeps its v0.4.2 interface and has its own optional C++ extension. Use a separate virtual environment to avoid shadowing the native executable. Existing locks can be checked against the same inputs. Review any reported drift, especially differences in numeric JSON formatting, before creating a new baseline.
+
+</details>
+
+<details>
+<summary><strong>Inspect call sites with GitNexus</strong></summary>
+
+Run [GitNexus](https://github.com/abhigyanpatwari/GitNexus) at the repository root before changing the serial client. Its index stays local and is ignored by Git.
 
 ```bash
 npx gitnexus@1.6.12 analyze --index-only
-npx gitnexus@1.6.12 impact scan --file rigboop.py --include-tests
+npx gitnexus@1.6.12 impact inspect --file serial.hpp --include-tests
 ```
 
 </details>
