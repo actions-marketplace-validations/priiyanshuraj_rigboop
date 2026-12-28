@@ -12,7 +12,7 @@ test('reject nonnumbers',()=>assert.throws(()=>M.parse(a.replace('124.00','NaN')
 test('reject invalid length',()=>assert.throws(()=>M.compare(M.sample(),0,1)));
 for(const [file,n] of [['match',0],['offset',1],['missing',2]])test('CLI '+file,()=>assert.equal(spawnSync(process.execPath,['motion.cjs',''+file+'.csv','220','200','10']).status,n));
 test('offline interface handlers and exports',async()=>{
- const html=fs.readFileSync('RobotLock-Motion.html','utf8');
+ const html=fs.readFileSync('playground.html','utf8');
  const node=()=>({setAttribute(k,v){this[k]=v},querySelector(){return {}},click(){},remove(){}});
  const ids=Object.fromEntries([...html.matchAll(/ id="([^"]+)"/g)].map(m=>[m[1],node()]));
  for (const [k,v] of Object.entries({l1:220,l2:200,delta:5}))ids[k].value=v;

@@ -1,9 +1,9 @@
-// RobotLock Motion Personal Use License 1.0. Copyright 2026 Priyanshu Raj.
+// Rigboop Personal Use License 1.0. Copyright 2026 Priyanshu Raj.
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 // Only the bundled local application is executable. Input CSV is read as data.
-const src = fs.readFileSync(path.join(__dirname,'RobotLock-Motion.html'),'utf8');
+const src = fs.readFileSync(path.join(__dirname,'playground.html'),'utf8');
 const core = src.split('<script id="motion-core">')[1].split('</script>')[0];
 const Motion = vm.runInNewContext(core+'\nMotion');
 module.exports = Motion;

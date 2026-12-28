@@ -1,26 +1,26 @@
-# RobotLock
+# Rigboop
 
 **Check a LeRobot project before your next rollout.** One command finds the dataset, policy, weights and robot files in your working directory. Run the same checks on pull requests. On a dedicated SO-101 follower, compare saved calibration with servo registers.
 
-[Try without hardware](#try-without-hardware) · [Connect a project](#connect-a-project) · [Live checks](#live-so-101-checks) · [GitHub Actions](#github-actions) · [Playground ↗](https://robotlock-playground.vercel.app/)
+[Try without hardware](#try-without-hardware) · [Connect a project](#connect-a-project) · [Live checks](#live-so-101-checks) · [GitHub Actions](#github-actions) · [Playground ↗](https://rigboop.vercel.app/)
 
 ## Connect a project
 
 From your project directory, run this with [uv](https://docs.astral.sh/uv/) and Git installed.
 
 ```bash
-uvx --from git+https://github.com/priiyanshuraj/robotlock-motion.git@v0.4.0 robotlock analyze --ci
+uvx --from git+https://github.com/priiyanshuraj/rigboop.git@v0.4.1 rigboop analyze --ci
 ```
 
-This analyzes local files and writes `.github/workflows/robotlock.yml` after a passing run. Review and commit that file to enable CI. Omit `--ci` for a read-only project scan. For repeated use, install once in a Python 3.10+ environment.
+This analyzes local files and writes `.github/workflows/rigboop.yml` after a passing run. Review and commit that file to enable CI. Omit `--ci` for a read-only project scan. For repeated use, install once in a Python 3.10+ environment.
 
 ```bash
-python -m pip install 'git+https://github.com/priiyanshuraj/robotlock-motion.git@v0.4.0'
-robotlock analyze
+python -m pip install 'git+https://github.com/priiyanshuraj/rigboop.git@v0.4.1'
+rigboop analyze
 ```
 
 - Discovery looks for a LeRobot root with `meta/info.json`, policy `config.json`, adjacent `model.safetensors`, `rig.json`, `calibration.json` and `robot.lock.json`. A dataset alone runs the dataset scan. The first output line names the checks performed.
-- Multiple candidates require explicit paths, e.g. `robotlock analyze --dataset ./recording --model ./checkpoint`. For these projects, use an explicit command in CI. Discovery skips hidden directories, virtual environments, videos and common build folders.
+- Multiple candidates require explicit paths, e.g. `rigboop analyze --dataset ./recording --model ./checkpoint`. For these projects, use an explicit command in CI. Discovery skips hidden directories, virtual environments, videos and common build folders.
 - A policy and a rig are optional. A rig check needs a model and calibration. An unpaired calibration file receives a structural SO-101 check. Missing inputs to a requested check fail the run.
 - Use `--json` for automation. Exit 0 means the listed checks passed, 1 means a mismatch and 2 means incomplete input or communication failure. Do not treat partial coverage as approval to operate.
 
@@ -29,23 +29,23 @@ robotlock analyze
 ## Try without hardware
 
 ```bash
-uvx --from git+https://github.com/priiyanshuraj/robotlock-motion.git@v0.4.0 robotlock demo
+uvx --from git+https://github.com/priiyanshuraj/rigboop.git@v0.4.1 rigboop demo
 ```
 
 On Linux, macOS or WSL this generates a tiny synthetic Parquet recording and opens a pair of virtual serial terminals. The actual serial client requests three register blocks from each of six emulated motors. The peer returns binary status packets. The demo never opens physical adapters.
 
-After installation, try `robotlock demo --fault offset`. The elbow should fail with an expected offset of 0 and an observed offset of 7. Try `limit`, `model`, `checksum`, `status`, `wrong-id`, `short` or `timeout` for other failures. The separate [visual playground](https://robotlock-playground.vercel.app/) illustrates geometry only.
+After installation, try `rigboop demo --fault offset`. The elbow should fail with an expected offset of 0 and an observed offset of 7. Try `limit`, `model`, `checksum`, `status`, `wrong-id`, `short` or `timeout` for other failures. The separate [visual playground](https://rigboop.vercel.app/) illustrates geometry only.
 
 ## Live SO-101 checks
 
 ```bash
-robotlock discover
-robotlock analyze --live
+rigboop discover
+rigboop analyze --live
 ```
 
 `discover` lists common USB serial bridges and saved follower calibrations without opening ports. A bridge does not identify an arm. Only use live mode on a stationary, secured SO-101 follower with a dedicated adapter, no active controller and known wiring. Disconnect unrelated serial devices or select the known port explicitly. Opening a serial port can affect control lines on some adapters.
 
-Live mode selects exactly one matching adapter or stops. Use `robotlock analyze --live --port /dev/ttyACM0 --calibration ./follower.json` to resolve ambiguity. It looks for project calibration first, then the LeRobot calibration cache under `robots/so_follower` or `robots/so101_follower`. It honors `HF_LEROBOT_CALIBRATION` and `HF_LEROBOT_HOME`. An empty directory with a known calibration works for a bus-only check.
+Live mode selects exactly one matching adapter or stops. Use `rigboop analyze --live --port /dev/ttyACM0 --calibration ./follower.json` to resolve ambiguity. It looks for project calibration first, then the LeRobot calibration cache under `robots/so_follower` or `robots/so101_follower`. It honors `HF_LEROBOT_CALIBRATION` and `HF_LEROBOT_HOME`. An empty directory with a known calibration works for a bus-only check.
 
 | Live coverage | Details |
 | --- | --- |
@@ -59,38 +59,40 @@ This release has been exercised against virtual serial ports. Physical adapter t
 
 ## GitHub Actions
 
-`robotlock analyze --ci` creates a hosted Ubuntu workflow with read-only repository permissions. It records the names of successful offline checks so dropping a model or calibration cannot silently reduce required coverage. It never writes calibration data, local paths or secrets to the workflow, and refuses to replace customized workflows. The runner must have the same required artifacts after checkout. Keep private data out of Git and supply fixtures or a controlled artifact retrieval step when needed.
+Upgrading from v0.4.0? Replace the previous action reference with `priiyanshuraj/rigboop@v0.4.1` and change CLI calls to `rigboop`. Keep only one preflight workflow to avoid running checks twice.
+
+`rigboop analyze --ci` creates a hosted Ubuntu workflow with read-only repository permissions. It records the names of successful offline checks so dropping a model or calibration cannot silently reduce required coverage. It never writes calibration data, local paths or secrets to the workflow, and refuses to replace customized workflows. The runner must have the same required artifacts after checkout. Keep private data out of Git and supply fixtures or a controlled artifact retrieval step when needed.
 
 To reuse the [composite action](action.yml) in an existing Ubuntu job after checkout and Python setup, add this step.
 
 ```yaml
-- uses: priiyanshuraj/robotlock-motion@v0.4.0
+- uses: priiyanshuraj/rigboop@v0.4.1
   with:
     root: ./training-run
     require: dataset,model_config,hardware_files
 ```
 
-The action installs RobotLock in the job's Python environment. Live mode is disabled in GitHub Actions. The [repository workflow](.github/workflows/ci.yml) tests the action and serial emulator with synthetic data.
+The action installs Rigboop in the job's Python environment. Live mode is disabled in GitHub Actions. The [repository workflow](.github/workflows/ci.yml) tests the action and serial emulator with synthetic data.
 
 ## Install
 
 For development or Hugging Face imports, clone this repository and install the Hub extra. No GPU or ROS required.
 
 ```bash
-git clone https://github.com/priiyanshuraj/robotlock-motion.git
-cd robotlock-motion
+git clone https://github.com/priiyanshuraj/rigboop.git
+cd rigboop
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install '.[hub]'
-robotlock --version
+rigboop --version
 ```
 
 ## Reproduce a real mismatch
 
 ```bash
 DATA=hf://ud-smart-city/lerobot-so-101-manipulations
-robotlock scan "$DATA"
-robotlock model "$DATA" --model hf://haymanmk/so101_act_policy
+rigboop scan "$DATA"
+rigboop model "$DATA" --model hf://haymanmk/so101_act_policy
 ```
 
 These are **independent** public artifacts paired deliberately for a negative test. With local copies of the [SO-101 recording](https://huggingface.co/datasets/ud-smart-city/lerobot-so-101-manipulations) and the [ACT config](https://huggingface.co/haymanmk/so101_act_policy/blob/main/config.json), the scan passed and the second command exited 1.
@@ -113,7 +115,7 @@ Start with the synthetic fixture to see the file formats. It writes two small Pa
 
 ```bash
 python make_demo.py demo
-robotlock verify demo --model demo/config.json --rig demo/rig.json --calibration demo/calibration.json
+rigboop verify demo --model demo/config.json --rig demo/rig.json --calibration demo/calibration.json
 ```
 
 For your own setup, use a complete local recording with `meta/info.json` and `data/**/*.parquet`. Supply the exported policy directory or its `config.json`. Replace the example calibration with your follower's existing LeRobot calibration JSON. Use the actual values from your deployment for each field in the [example profile generator](make_demo.py).
@@ -125,12 +127,12 @@ For your own setup, use a complete local recording with `meta/info.json` and `da
 | `joints` | Ordered list of motor names without `.pos` and numeric IDs. Optional `action_range` is [min, max] in the dataset's action units. |
 | `cameras` | Full observation key mapped to a unique device ID string and `shape` in height, width, channels order |
 
-**Lock a reviewed setup once.** Keep the lock private as it contains the hardware profile. RobotLock refuses to overwrite a baseline. Review any proposed replacement separately.
+**Lock a reviewed setup once.** Keep the lock private as it contains the hardware profile. Rigboop refuses to overwrite a baseline. Review any proposed replacement separately.
 
 ```bash
 inputs=(./recording --model ./pretrained_model --rig ./rig.json --calibration ./follower.json)
-robotlock lock "${inputs[@]}" --baseline robot.lock.json
-robotlock check "${inputs[@]}" --baseline robot.lock.json --json > report.json
+rigboop lock "${inputs[@]}" --baseline robot.lock.json
+rigboop check "${inputs[@]}" --baseline robot.lock.json --json > report.json
 ```
 
 For a local ACT checkpoint, add `--weights ./pretrained_model/model.safetensors` to both commands. This checks the action head's weight and bias and the decoder position embedding against the config, checks tensor offsets, and pins the file digest. Supported head formats are F16, BF16, F32 and F64. Omit this flag for config-only comparisons.
@@ -157,10 +159,10 @@ The Python suite generates its own Parquet data and small tensor fixtures. Node.
 
 ## Playground
 
-[Open the motion playground on Vercel ↗](https://robotlock-playground.vercel.app/)
+[Open the motion playground on Vercel ↗](https://rigboop.vercel.app/)
 
-Explore how an angular offset changes a two-link arm's tip position. Try the included [paired trace](offset.csv) or import a time-aligned CSV using the same header. The simulation is separate from all RobotLock checks.
+Explore how an angular offset changes a two-link arm's tip position. Try the included [paired trace](offset.csv) or import a time-aligned CSV using the same header. The simulation is separate from all Rigboop checks.
 
 ## License
 
-[RobotLock Personal Use License](LICENSE) · Source available. Free for private noncommercial personal projects. All organizational and commercial use requires a separate paid license in advance. [Contact the maintainer](https://github.com/priiyanshuraj) for licensing. Third-party datasets and models retain their own terms.
+[Rigboop Personal Use License](LICENSE) · Source available. Free for private noncommercial personal projects. All organizational and commercial use requires a separate paid license in advance. [Contact the maintainer](https://github.com/priiyanshuraj) for licensing. Third-party datasets and models retain their own terms.

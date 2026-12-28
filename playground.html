@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rigboop Playground · Replay a robot arm</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101317;color:#f0f2f5;font:15px/1.5 system-ui,sans-serif;--mint:#61efcc;--orange:#ff905e;--dim:#a5aebc;--edge:#353d48}
+main{max-width:1160px;padding:0 4% 28px;margin:auto}header,.row,.actions,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{padding:20px 0;border-bottom:1px solid var(--edge)}.brand{font-size:19px;letter-spacing:-.8px;font-weight:750}i{color:var(--mint);font-style:normal}small,.tag,output,.mono{font:12px/1.5 ui-monospace,monospace;color:var(--dim);letter-spacing:.02em}.tag{color:var(--mint);text-transform:uppercase;letter-spacing:.12em}
+h1{font-size:clamp(32px,5vw,62px);line-height:1.06;margin:29px 0 10px;letter-spacing:-.052em}p{color:var(--dim);margin:0 0 20px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 315px;gap:14px}.box{min-width:0;border:1px solid var(--edge);border-radius:15px;background:#191e25;overflow:hidden}.screen{background:#13191f;display:flex;flex-direction:column;justify-content:center}
+#art{display:block;width:100%;height:auto}aside{padding:20px}button,.file,select,input[type=number]{color:inherit;background:#232a33;border:1px solid #424b58;border-radius:8px;font:600 13px system-ui;padding:10px 13px;cursor:pointer}button:hover,.file:hover,button:focus-visible{border-color:var(--mint)}button.primary{color:#0d2723;background:var(--mint);border-color:transparent}
+button[aria-pressed=true]{background:#28443e;border-color:var(--mint);color:var(--mint)}input[type=range]{width:100%;accent-color:var(--mint);margin:12px 0;cursor:pointer}input[type=number]{width:100%;padding:9px 10px;cursor:text}label{font-size:13px;color:#d8dfe8}.pair{display:flex;gap:10px;margin:10px 0}.pair>*{flex:1;min-width:0}.pair label input{margin-top:6px}output{font-size:15px;color:var(--orange)}
+hr{border:0;border-top:1px solid var(--edge);margin:16px 0}.player{border-top:1px solid var(--edge);padding:10px 16px;background:#191e25;display:flex;align-items:center;gap:14px}.player input{flex:1;min-width:40px}.player button{min-width:77px}
+#readout{font-size:48px;line-height:1.15;font-weight:680;letter-spacing:-.06em;color:var(--orange);margin:2px 0 9px;font-variant-numeric:tabular-nums}
+.actions{justify-content:flex-start;gap:8px;margin:16px 0}footer{padding:14px 0;border-top:1px solid var(--edge);font-size:12px;color:var(--dim)}a{color:var(--mint)}#msg{color:#ffc59c;font-size:13px}details{margin:14px 0;color:var(--dim);font-size:14px}summary{cursor:pointer;color:#e5ebf2}code{overflow-wrap:anywhere;color:#b1d6e9}#source{overflow-wrap:anywhere}button:disabled{opacity:.45;cursor:default}
+@media(max-width:780px){.layout{grid-template-columns:1fr}main{padding:0 14px 18px}header{padding:13px 0}.brand{font-size:17px}h1{margin-top:20px}.player{padding:8px;gap:7px}.player button{min-width:56px;padding:9px}aside{padding:16px}.actions>*{flex:auto}#readout{font-size:38px}.box{border-radius:11px}}
+</style></head><body><main>
+<header><div class="brand"><i>◈</i> Rigboop <span style="font-weight:400">Playground</span></div><small><a href="https://github.com/priiyanshuraj/rigboop">↗ Rigboop CLI</a></small></header>
+<h1 id="headline">How far off is 5°?</h1>
+<p>Explore a simplified two-link arm. This playground uses synthetic or imported angles. The Rigboop CLI checks real LeRobot datasets.</p>
+<div class="layout"><section class="box screen"><svg id="art" viewBox="0 0 700 492" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Two-link arm showing the reference and test paths"></svg>
+<div class="player"><button id="play" class="primary">Play</button><input id="frame" aria-label="Replay time" type="range" min="0" max="120" value="120"><small id="time"></small><button id="peak">Peak</button></div></section>
+<aside class="box"><div class="row"><span class="tag">Tip distance</span><small id="idx"></small></div><div id="readout"></div>
+<div class="row"><small id="max"></small><small id="rms"></small></div><hr>
+<div class="row"><label for="delta">Extra test offset</label><output id="deg"></output></div>
+<input type="range" id="delta" min="-20" max="20" step="0.5" value="5">
+<div class="pair"><button id="shoulder" aria-pressed="false">Shoulder</button><button id="elbow" aria-pressed="true">Elbow</button></div>
+<div class="pair"><label>Link 1 · mm<input type="number" id="l1" min="1" max="2000" value="220"></label><label>Link 2 · mm<input type="number" id="l2" min="1" max="2000" value="200"></label></div>
+<hr><div class="row"><span class="tag">Data</span><button id="reset">Reset demo</button></div><small id="source">Synthetic · 121 frames</small><div id="msg" role="alert"></div>
+</aside></div>
+<div class="actions"><button class="primary" id="export">Save comparison SVG</button><button id="pick">Open paired CSV</button><input type="file" id="file" accept=".csv" hidden><button id="sample">Example CSV</button><button id="report">Save metrics</button></div>
+<details><summary>Use your own logs</summary><p>Export paired samples at matching times in this order. Both shoulders are measured counterclockwise from the horizontal. Elbows are relative to the first link. All angles are degrees. Use the same geometry for both traces.</p><code>ms,ref_shoulder,ref_elbow,test_shoulder,test_elbow</code><p>Numeric CSV only, strictly increasing time, 2–20,000 rows, up to 3 MB. Import sets extra offset to zero. Enter your actual link lengths. The gripper point is the end of link 2. RMS is the root mean square distance over samples. Nothing is uploaded.</p></details>
+<footer><span>Illustrative planar kinematics. No robot connection or safety assessment.</span><a href="#terms">Personal use license</a></footer>
+<details id="terms"><summary>License and company use</summary><pre style="white-space:pre-wrap;font:12px/1.6 monospace">Rigboop Personal Use License 1.0
+Copyright 2026 Priyanshu Raj. All rights reserved except as stated below.
+
+1. Scope
+This license applies to the Rigboop files, including Motion, marked with or distributed
+under these terms ("Software"). It does not change the license of any
+separately released version or any third-party material.
+
+2. Personal projects
+An individual may download, install, run and privately modify the Software,
+and make reasonable private copies, free of charge solely for the individual's
+own noncommercial personal projects, learning and hobbies. Keep this license
+and copyright notice with all copies. You may share your own results,
+screenshots and exported reports from permitted personal use. Credit
+Rigboop Motion when sharing a report containing its artwork.
+
+3. Paid license required
+Any use for, by or on behalf of a business or other organization requires a
+separate paid written license in advance. This includes startups, employers,
+nonprofits, institutions, client work, internal evaluation, research for an
+organization, CI, training, testing and production. Commercial activity by an
+individual, including paid consulting and hosted services, also requires that
+license. Viewing the public repository to assess licensing is allowed.
+Contact the repository owner through the GitHub project for licensing.
+
+4. Limits
+Except for the permissions above, you may not reproduce, publish, redistribute,
+sublicense, sell, rent, repackage, host, or provide the Software or modified
+versions to others, including within other products or services. No trademark
+rights are granted. This license does not restrict rights that cannot legally
+be restricted, or permissions granted under the applicable GitHub terms to
+view or fork a public repository on GitHub. A fork does not confer additional
+rights to use the Software outside those permissions.
+
+5. Termination and responsibility
+The permissions granted by this license terminate if you breach it. On
+termination stop using the Software and delete copies held under this license.
+The Software is provided "as is", without warranties of any kind, including
+merchantability, fitness for purpose, accuracy and noninfringement. To the
+maximum extent permitted by law, the copyright holder is not liable for
+damages or claims arising from the Software. The Software is an illustrative
+analysis tool. It is not a physical measurement, robot controller, deployment
+authorization, or safety certification.</pre></details>
+</main><script id="motion-core">
+// Copyright 2026 Priyanshu Raj. Rigboop Personal Use License 1.0.
+const Motion = (() => {
+ const rad = Math.PI/180;
+ function pose(a,b,L,M) {
+   const elbow=[L*Math.cos(rad*a), L*Math.sin(rad*a)];
+   return [elbow,[elbow[0]+M*Math.cos(rad*(a+b)),elbow[1]+M*Math.sin(rad*(a+b))]];
+ }
+ function sample() {
+   return Array.from({length:121},(_,i)=>{
+     const t=i/120, s=(1-Math.cos(t*Math.PI))/2;
+     const a=124-78*s, b=-95+13*s+13*Math.sin(Math.PI*s);
+     return [i*20,a,b,a,b];
+   });
+ }
+ function parse(str) {
+   if(str.length>3000000) throw Error('Use a CSV smaller than 3 MB.');
+   const lines=str.trim().split(/\r?\n/);
+   if(lines.shift().trim()!=='ms,ref_shoulder,ref_elbow,test_shoulder,test_elbow') throw Error('Use the five headers in the example CSV, in order.');
+   if(lines.length<2||lines.length>20000) throw Error('Include 2 to 20,000 paired samples.');
+   let last=-1;
+   return lines.map((l,i)=>{
+     const fields=l.split(',').map(v=>v.trim());
+     const row=fields.map(Number);
+     if(fields.length!==5 || fields.some(v=>!/^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/i.test(v)) || row.some(x=>!Number.isFinite(x)) ||
+       row[0]<0 || row[0]<=last || row[0]>1e12 || row.slice(1).some(n=>Math.abs(n)>3600))
+       throw Error('Invalid row '+(i+2)+'. Check timestamps and numeric degree values.');
+     last=row[0];return row;
+   });
+ }
+ function compare(rows,L,M,offset=0,joint=1) {
+   if(![L,M].every(v=>Number.isFinite(v)&&v>=1&&v<=2000)) throw Error('Set both link lengths from 1 to 2,000 mm.');
+   if(!Number.isFinite(offset)||![0,1].includes(joint)) throw Error('Invalid offset.');
+   let peak=0,sum=0;
+   const frames=rows.map(([ms,a,b,c,d],i)=>{
+     const ref=pose(a,b,L,M),test=pose(c+(joint===0?offset:0),d+(joint===1?offset:0),L,M);
+     const gap=Math.hypot(test[1][0]-ref[1][0],test[1][1]-ref[1][1]);
+     sum+=gap*gap;
+     return {ms,ref,test,gap};
+   });
+   frames.forEach((f,i)=>{if(f.gap>frames[peak].gap+1e-9)peak=i});
+   return {frames,peak,max:Math.max(...frames.map(x=>x.gap)),rms:Math.sqrt(sum/frames.length)};
+ }
+ return {pose,sample,parse,compare};
+})();
+</script><script>
+const $=id=>document.getElementById(id), mint='#61efcc',orange='#ff905e';
+let rows=Motion.sample(), joint=1, result, at=120, running=false, start, source='Synthetic', path1,path2, scale, ox, oy;
+const fmt=n=>n.toFixed(1), point=([x,y])=>[ox+x*scale,oy-y*scale], delta=()=>Number($('delta').value);
+function stop(){running=false;$('play').textContent='Play'}
+function draw(){
+ const f=result.frames[at], A=point(f.ref[1]), B=point(f.test[1]);
+ const arm=(pose,c,ghost)=>{const E=point(pose[0]),P=point(pose[1]);
+ return '<g opacity="'+(ghost?.75:1)+'"><path d="M'+[ox,oy]+' L'+E+' L'+P+'" fill="none" stroke="'+c+'" stroke-width="'+(ghost?10:5)+'" stroke-linecap="round" stroke-linejoin="round"/>'+[E,P].map((p,i)=>'<circle cx="'+p[0]+'" cy="'+p[1]+'" r="'+(i?6:9)+'" fill="#101820" stroke="'+c+'" stroke-width="3"/>').join('')+'</g>'};
+ const label=(x,y,t,c='#afbdca',size=15,anchor='start')=>'<text x="'+x+'" y="'+y+'" fill="'+c+'" font-family="monospace" font-size="'+size+'" text-anchor="'+anchor+'">'+t+'</text>';
+ const gap=fmt(f.gap)+' mm';
+ $('art').innerHTML='<defs><pattern id="g" width="23" height="23" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.1" fill="#34434c"/></pattern></defs><rect width="700" height="492" fill="#13191f"/><rect y="60" width="700" height="355" fill="url(#g)"/>'+
+ label(24,36,'● REFERENCE',mint,17)+label(185,36,'● TEST',orange,17)+label(675,36,source.toUpperCase()+'  /  '+f.ms.toFixed(0)+' ms','#cbd3dc',16,'end')+
+ '<path d="'+path1+'" stroke="'+mint+'" stroke-width="2.5" fill="none" opacity=".72"/><path d="'+path2+'" stroke="'+orange+'" stroke-width="2.5" stroke-dasharray="6 4" fill="none"/>'+
+ arm(f.ref,mint,true)+arm(f.test,orange,false)+'<circle cx="'+ox+'" cy="'+oy+'" r="12" fill="#17212c" stroke="#ddd" stroke-width="4"/>'+
+ '<path d="M'+A+' L'+B+'" stroke="white" stroke-dasharray="2 2" stroke-width="2"/>'+
+ '<path d="M24 421H676" stroke="#35424d"/>'+label(24,451,'Rigboop Motion  /  '+(joint?'Elbow':'Shoulder')+' offset '+delta()+'°','#e9f0f6',17)+
+ label(24,476,'Planar model · links '+$('l1').value+' + '+$('l2').value+' mm','#aeb7c5',14)+label(675,465,gap,orange,31,'end');
+ $('frame').value=at;$('time').textContent=(f.ms/1000).toFixed(2)+'s';$('readout').textContent=gap;$('idx').textContent=(at+1)+' / '+rows.length;
+}
+function refresh(){
+ stop();
+ try{
+ result=Motion.compare(rows,+$('l1').value,+$('l2').value,delta(),joint);
+ const all=[[0,0]];for(const f of result.frames)all.push(...f.ref,...f.test);
+ const X=all.map(p=>p[0]),Y=all.map(p=>p[1]),xmin=Math.min(...X),xmax=Math.max(...X),ymin=Math.min(...Y),ymax=Math.max(...Y);
+ scale=Math.min(608/(xmax-xmin||1),300/(ymax-ymin||1));ox=350-(xmax+xmin)*scale/2;oy=240+(ymax+ymin)*scale/2;
+ const path=k=>result.frames.filter((f,i)=>i%Math.ceil(rows.length/1600)===0 || i===rows.length-1).map((f,i)=>(i?'L':'M')+point(f[k][1]).map(n=>n.toFixed(2)).join(',')).join('');
+ path1=path('ref');path2=path('test');
+ $('msg').textContent='';$('frame').max=rows.length-1;$('source').textContent=source+' · '+rows.length+' frames';
+ $('deg').textContent=(delta()>0?'+':'')+delta()+'°';$('headline').textContent=source==='Synthetic'?'How far off is '+delta()+'°?':'Where do the paths diverge?';
+ $('max').textContent='Peak '+fmt(result.max)+' mm';$('rms').textContent='RMS '+fmt(result.rms)+' mm';
+ $('shoulder').setAttribute('aria-pressed',joint===0);$('elbow').setAttribute('aria-pressed',joint===1);
+ for(const id of ['export','report','frame','play','peak'])$(id).disabled=false;
+ draw();
+ }catch(e){$('msg').textContent=e.message+' Last valid view retained.';for(const id of ['export','report','frame','play','peak'])$(id).disabled=true}
+}
+function tick(now){
+ if(!running)return;
+ const t=start+(now-playingSince);
+ while(at+1<rows.length && rows[at+1][0]<=t)at++;
+ draw();if(at===rows.length-1)stop();else requestAnimationFrame(tick);
+}
+let playingSince;
+$('play').onclick=()=>{if(running){stop();return}if(at===rows.length-1)at=0;running=true;start=rows[at][0];playingSince=performance.now();$('play').textContent='Pause';requestAnimationFrame(tick)};
+$('frame').oninput=()=>{stop();at=+$('frame').value;draw()};
+$('peak').onclick=()=>{stop();at=result.peak;draw()};
+for(const id of ['delta','l1','l2'])$(id).oninput=refresh;
+$('elbow').onclick=()=>{joint=1;refresh()};$('shoulder').onclick=()=>{joint=0;refresh()};
+$('reset').onclick=()=>{rows=Motion.sample();joint=1;at=120;source='Synthetic';$('l1').value=220;$('l2').value=200;$('delta').value=5;refresh()};
+function save(name,data,type){
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1500)
+}
+$('export').onclick=()=>save('rigboop-comparison.svg',$('art').outerHTML.replace('viewBox=', 'width="1400" height="984" viewBox='),'image/svg+xml');
+$('report').onclick=()=>save('rigboop-metrics.json',JSON.stringify({source,links_mm:[+$('l1').value,+$('l2').value],joint:joint?'elbow':'shoulder',extra_offset_deg:delta(),peak_mm:result.max,rms_mm:result.rms,frames:result.frames.map(f=>({ms:f.ms,gap_mm:f.gap}))},null,2),'application/json');
+$('sample').onclick=()=>save('example.csv','ms,ref_shoulder,ref_elbow,test_shoulder,test_elbow\n'+Motion.sample().map(([t,a,b])=>[t,fmt(a),fmt(b),fmt(a),fmt(b+5)].join(',')).join('\n'),'text/csv');
+$('pick').onclick=()=>$('file').click();
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;stop();try{if(f.size>3000000)throw Error('CSV exceeds 3 MB.');const next=Motion.parse(await f.text());rows=next;source='Paired CSV';at=rows.length-1;$('delta').value=0;refresh()}catch(err){$('msg').textContent=err.message+' Previous data retained.'}finally{e.target.value=''}};
+$('terms').previousElementSibling.querySelector('a').onclick=()=>$('terms').open=true;
+refresh();
+</script></body></html>

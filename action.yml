@@ -1,4 +1,4 @@
-name: RobotLock preflight
+name: Rigboop preflight
 description: Check LeRobot recordings and deployment artifacts without opening serial ports
 inputs:
   root:
@@ -10,7 +10,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Install RobotLock
+    - name: Install Rigboop
       shell: bash
       run: python -m pip install "$GITHUB_ACTION_PATH"
     - name: Check LeRobot artifacts
@@ -20,4 +20,4 @@ runs:
         REQUIRED_CHECKS: ${{ inputs.require }}
       run: |
         set -eo pipefail
-        robotlock analyze --require="$REQUIRED_CHECKS" -- "$PROJECT_ROOT"
+        rigboop analyze --require="$REQUIRED_CHECKS" -- "$PROJECT_ROOT"

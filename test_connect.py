@@ -10,9 +10,9 @@ import unittest
 from unittest.mock import patch
 
 import make_demo
-import robotlock
-import robotlock_serial as bus
-from robotlock_virtual import virtual_arm
+import rigboop
+import rigboop_serial as bus
+from rigboop_virtual import virtual_arm
 
 
 class ConnectTests(unittest.TestCase):
@@ -21,12 +21,12 @@ class ConnectTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name) / "example"
         make_demo.create(self.root)
-        self.cal = robotlock.read_json(self.root / "calibration.json")
+        self.cal = rigboop.read_json(self.root / "calibration.json")
 
     def cli(self, *args, expected=0):
         stdout = io.StringIO()
         with contextlib.redirect_stdout(stdout):
-            exit_code = robotlock.main([*map(str, args), "--json"])
+            exit_code = rigboop.main([*map(str, args), "--json"])
         self.assertEqual(exit_code, expected, stdout.getvalue())
         return json.loads(stdout.getvalue())
 
@@ -40,14 +40,14 @@ class ConnectTests(unittest.TestCase):
             self.cli("analyze", folder, expected=2)
 
     def test_ci_preserves_coverage(self):
-        path = self.root / ".github/workflows/robotlock.yml"
+        path = self.root / ".github/workflows/rigboop.yml"
         self.cli("analyze", self.root, "--ci")
         self.cli("analyze", self.root, "--ci")
         text = path.read_text()
         self.assertNotIn(str(self.root), text)
         self.assertNotIn("--live", text)
         self.assertIn("dataset,model_config,hardware_files", text)
-        self.assertIn("robotlock-motion@v" + robotlock.VERSION, text)
+        self.assertIn("rigboop@v" + rigboop.VERSION, text)
         for f in ("rig.json", "config.json", "calibration.json"):
             (self.root / f).unlink()
         self.cli("analyze", self.root)
@@ -56,7 +56,7 @@ class ConnectTests(unittest.TestCase):
         self.assertEqual(d["issues"]["required"]["count"], 2)
 
     def test_existing_workflow(self):
-        path = self.root / ".github/workflows/robotlock.yml"
+        path = self.root / ".github/workflows/rigboop.yml"
         path.parent.mkdir(parents=True)
         path.write_text("custom workflow")
         self.cli("analyze", self.root, "--ci", expected=2)
@@ -98,7 +98,7 @@ class ConnectTests(unittest.TestCase):
     def test_bad_reference_before_port_open(self):
         self.cal["elbow_flex"]["id"] = 254
         with patch("serial.Serial") as p, self.assertRaises(ValueError):
-            bus.inspect("COM1", self.cal, robotlock.Report())
+            bus.inspect("COM1", self.cal, rigboop.Report())
         p.assert_not_called()
 
     def test_packet_golden(self):
