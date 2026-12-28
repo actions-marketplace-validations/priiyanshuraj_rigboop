@@ -1,14 +1,80 @@
 # RobotLock
 
-**Catch mismatches between a LeRobot recording, a policy and a robot setup before rollout.**
+**Check a LeRobot project before your next rollout.** One command finds the dataset, policy, weights and robot files in your working directory. Run the same checks on pull requests. On a dedicated SO-101 follower, compare saved calibration with servo registers.
 
-Six joints can line up perfectly while the policy waits for two cameras your recording never had. RobotLock reads the actual Parquet rows, compares model inputs and outputs, and checks a hardware profile against your saved motor calibration. Save the reviewed setup and detect changes on the next run.
+[Try without hardware](#try-without-hardware) · [Connect a project](#connect-a-project) · [Live checks](#live-so-101-checks) · [GitHub Actions](#github-actions) · [Playground ↗](https://robotlock-playground.vercel.app/)
 
-[Install](#install) · [Reproduce a real mismatch](#reproduce-a-real-mismatch) · [Check a robot setup](#check-a-robot-setup) · [Motion playground ↗](https://robotlock-playground.vercel.app/)
+## Connect a project
+
+From your project directory, run this with [uv](https://docs.astral.sh/uv/) and Git installed.
+
+```bash
+uvx --from git+https://github.com/priiyanshuraj/robotlock-motion.git@v0.4.0 robotlock analyze --ci
+```
+
+This analyzes local files and writes `.github/workflows/robotlock.yml` after a passing run. Review and commit that file to enable CI. Omit `--ci` for a read-only project scan. For repeated use, install once in a Python 3.10+ environment.
+
+```bash
+python -m pip install 'git+https://github.com/priiyanshuraj/robotlock-motion.git@v0.4.0'
+robotlock analyze
+```
+
+- Discovery looks for a LeRobot root with `meta/info.json`, policy `config.json`, adjacent `model.safetensors`, `rig.json`, `calibration.json` and `robot.lock.json`. A dataset alone runs the dataset scan. The first output line names the checks performed.
+- Multiple candidates require explicit paths, e.g. `robotlock analyze --dataset ./recording --model ./checkpoint`. For these projects, use an explicit command in CI. Discovery skips hidden directories, virtual environments, videos and common build folders.
+- A policy and a rig are optional. A rig check needs a model and calibration. An unpaired calibration file receives a structural SO-101 check. Missing inputs to a requested check fail the run.
+- Use `--json` for automation. Exit 0 means the listed checks passed, 1 means a mismatch and 2 means incomplete input or communication failure. Do not treat partial coverage as approval to operate.
+
+**Source available under the [personal-use license](LICENSE).** Organizational and commercial use, including internal evaluation and CI, requires a paid license in advance.
+
+## Try without hardware
+
+```bash
+uvx --from git+https://github.com/priiyanshuraj/robotlock-motion.git@v0.4.0 robotlock demo
+```
+
+On Linux, macOS or WSL this generates a tiny synthetic Parquet recording and opens a pair of virtual serial terminals. The actual serial client requests three register blocks from each of six emulated motors. The peer returns binary status packets. The demo never opens physical adapters.
+
+After installation, try `robotlock demo --fault offset`. The elbow should fail with an expected offset of 0 and an observed offset of 7. Try `limit`, `model`, `checksum`, `status`, `wrong-id`, `short` or `timeout` for other failures. The separate [visual playground](https://robotlock-playground.vercel.app/) illustrates geometry only.
+
+## Live SO-101 checks
+
+```bash
+robotlock discover
+robotlock analyze --live
+```
+
+`discover` lists common USB serial bridges and saved follower calibrations without opening ports. A bridge does not identify an arm. Only use live mode on a stationary, secured SO-101 follower with a dedicated adapter, no active controller and known wiring. Disconnect unrelated serial devices or select the known port explicitly. Opening a serial port can affect control lines on some adapters.
+
+Live mode selects exactly one matching adapter or stops. Use `robotlock analyze --live --port /dev/ttyACM0 --calibration ./follower.json` to resolve ambiguity. It looks for project calibration first, then the LeRobot calibration cache under `robots/so_follower` or `robots/so101_follower`. It honors `HF_LEROBOT_CALIBRATION` and `HF_LEROBOT_HOME`. An empty directory with a known calibration works for a bus-only check.
+
+| Live coverage | Details |
+| --- | --- |
+| Bus | Feetech STS3215, model 777, standard SO-101 motor IDs 1–6, 1 Mbps |
+| Read requests | Model number at 3, min/max position limits at 9 and 11, signed homing offset at 31 |
+| Differences | Reports joint names and expected vs observed register values |
+| Errors | Rejects wrong IDs, incomplete packets, invalid checksums and servo error status |
+| Boundaries | No torque, motion or register-write instructions. No physical angle measurement, drive-mode readback, mechanical alignment or live camera validation. |
+
+This release has been exercised against virtual serial ports. Physical adapter timing, servo firmware variants and a real arm remain unverified. A matching register dump cannot prove that a joint is mechanically aligned or safe to move. Compare with the [LeRobot SO-101 instructions](https://huggingface.co/docs/lerobot/main/en/so101) before using hardware.
+
+## GitHub Actions
+
+`robotlock analyze --ci` creates a hosted Ubuntu workflow with read-only repository permissions. It records the names of successful offline checks so dropping a model or calibration cannot silently reduce required coverage. It never writes calibration data, local paths or secrets to the workflow, and refuses to replace customized workflows. The runner must have the same required artifacts after checkout. Keep private data out of Git and supply fixtures or a controlled artifact retrieval step when needed.
+
+To reuse the [composite action](action.yml) in an existing Ubuntu job after checkout and Python setup, add this step.
+
+```yaml
+- uses: priiyanshuraj/robotlock-motion@v0.4.0
+  with:
+    root: ./training-run
+    require: dataset,model_config,hardware_files
+```
+
+The action installs RobotLock in the job's Python environment. Live mode is disabled in GitHub Actions. The [repository workflow](.github/workflows/ci.yml) tests the action and serial emulator with synthetic data.
 
 ## Install
 
-Python 3.10 or later. Local checks need PyArrow. The optional Hub extra adds Hugging Face downloads. No GPU, ROS, PyTorch or connected arm required.
+For development or Hugging Face imports, clone this repository and install the Hub extra. No GPU or ROS required.
 
 ```bash
 git clone https://github.com/priiyanshuraj/robotlock-motion.git
@@ -18,8 +84,6 @@ source .venv/bin/activate
 python -m pip install '.[hub]'
 robotlock --version
 ```
-
-For local files only, use `python -m pip install .` instead. Free for personal noncommercial projects. Company and institutional use, including evaluation, requires a [paid license](LICENSE).
 
 ## Reproduce a real mismatch
 
@@ -78,9 +142,9 @@ In a test pipeline, run `check` after exporting a policy or changing a rig. Pres
 - **Dataset** reads numeric columns in batches. Checks total counts, global and per-episode indices, missing or repeated frames, non-finite values, vector widths and data types. Intervals deviating by more than half a frame from the declared cadence are flagged. Reports per-joint extrema and episode lengths. Expects complete, zero-based LeRobot v2/v3 position recordings in shard order.
 - **Policy** compares exported LeRobot state and action signatures and required visual keys, converting recorded image axes to model CHW. Optional feature names are checked when present. No inference, preprocessing, full weight validation or video decoding. Config dimensions alone cannot establish training joint order or units.
 - **Hardware** targets single-arm position rigs such as SO-101 with the same named state and action order. Compares motor IDs, validates calibration ranges and drive modes, and checks declared camera shapes. Calibration ticks are separate from recorded action units. The profile is operator-supplied. Device IDs and angle mode are pinned for drift, even when absent from dataset metadata.
-- **Baseline** tracks metadata, Parquet bytes, policy config, optional checkpoint, rig fields and per-motor calibration fingerprints. Re-encoding a shard can trigger drift. Protect the baseline independently. A match cannot prove that a device is connected, calibrated correctly or safe to operate.
+- **Baseline** tracks metadata, Parquet bytes, policy config, optional checkpoint, rig fields and per-motor calibration fingerprints. Re-encoding a shard can trigger drift. Protect the baseline independently. A baseline match alone cannot establish physical calibration or safety.
 
-No robot commands are sent. Use independent physical checks before any deployment.
+Only explicit local live mode sends register reads to a physical device. Use independent physical checks before deployment.
 
 ## Development
 

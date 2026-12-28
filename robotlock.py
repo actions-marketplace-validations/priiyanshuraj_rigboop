@@ -1,4 +1,4 @@
-"""RobotLock: offline preflight for LeRobot recordings and deployment files."""
+"""RobotLock: LeRobot preflight for LeRobot recordings and deployment files."""
 import argparse
 import hashlib
 import json
@@ -6,10 +6,12 @@ import math
 from pathlib import Path
 import sys
 
+import robotlock_project
+
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 STATE, ACTION = "observation.state", "action"
 VECTORS = (STATE, ACTION)
 COLUMNS = ("index", "episode_index", "frame_index", "timestamp", *VECTORS)
@@ -380,7 +382,8 @@ def render(data):
         print(f"{code} ({issue['count']})")
         for example in issue["examples"]:
             print("  " + example)
-    if "hardware" in data:
+    robotlock_project.render(data)
+    if "hardware" in data and "bus" not in data:
         print("File checks only. No live robot, physical units or safety validation.")
 
 
@@ -406,10 +409,14 @@ def main(argv=None):
             cmd.add_argument("--calibration", required=True, help="LeRobot motor calibration JSON")
         if name in ("lock", "check"):
             cmd.add_argument("--baseline", required=True, help="Baseline lock file")
+    robotlock_project.add_commands(commands)
     args = parser.parse_args(argv)
     report = Report()
     try:
-        run(args, report)
+        if args.command in {"analyze", "demo", "discover"}:
+            robotlock_project.execute(args, report, run, read_json, VERSION)
+        else:
+            run(args, report)
         code = int(bool(report.data["issues"]))
     except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError,
             OverflowError, pa.ArrowException) as exc:
