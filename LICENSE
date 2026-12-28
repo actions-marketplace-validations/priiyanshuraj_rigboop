@@ -1,0 +1,43 @@
+RobotLock Motion Personal Use License 1.0
+Copyright 2026 Priyanshu Raj. All rights reserved except as stated below.
+
+1. Scope
+This license applies to the RobotLock Motion files marked with or distributed
+under these terms ("Software"). It does not change the license of any
+separately released version or any third-party material.
+
+2. Personal projects
+An individual may download, install, run and privately modify the Software,
+and make reasonable private copies, free of charge solely for the individual's
+own noncommercial personal projects, learning and hobbies. Keep this license
+and copyright notice with all copies. You may share your own results,
+screenshots and exported reports from permitted personal use. Credit
+RobotLock Motion when sharing a report containing its artwork.
+
+3. Paid license required
+Any use for, by or on behalf of a business or other organization requires a
+separate paid written license in advance. This includes startups, employers,
+nonprofits, institutions, client work, internal evaluation, research for an
+organization, CI, training, testing and production. Commercial activity by an
+individual, including paid consulting and hosted services, also requires that
+license. Viewing the public repository to assess licensing is allowed.
+Contact the repository owner through the GitHub project for licensing.
+
+4. Limits
+Except for the permissions above, you may not reproduce, publish, redistribute,
+sublicense, sell, rent, repackage, host, or provide the Software or modified
+versions to others, including within other products or services. No trademark
+rights are granted. This license does not restrict rights that cannot legally
+be restricted, or permissions granted under the applicable GitHub terms to
+view or fork a public repository on GitHub. A fork does not confer additional
+rights to use the Software outside those permissions.
+
+5. Termination and responsibility
+The permissions granted by this license terminate if you breach it. On
+termination stop using the Software and delete copies held under this license.
+The Software is provided "as is", without warranties of any kind, including
+merchantability, fitness for purpose, accuracy and noninfringement. To the
+maximum extent permitted by law, the copyright holder is not liable for
+damages or claims arising from the Software. The Software is an illustrative
+analysis tool. It is not a physical measurement, robot controller, deployment
+authorization, or safety certification.
