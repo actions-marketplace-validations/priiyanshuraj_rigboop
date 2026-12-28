@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=65"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "robotlock-motion"
+version = "0.3.0"
+description = "Offline LeRobot dataset, policy and hardware preflight checks"
+readme = "README.md"
+license = {file = "LICENSE"}
+requires-python = ">=3.10"
+dependencies = ["pyarrow>=15"]
+
+[project.optional-dependencies]
+hub = ["huggingface_hub>=0.27"]
+
+[project.scripts]
+robotlock = "robotlock:main"
+
+[tool.setuptools]
+py-modules = ["robotlock"]
+
+[project.urls]
+Repository = "https://github.com/priiyanshuraj/robotlock-motion"
+Playground = "https://robotlock-playground.vercel.app/"

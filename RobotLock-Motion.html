@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RobotLock Motion · Replay a robot arm</title>
+<title>RobotLock Playground · Replay a robot arm</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#101317;color:#f0f2f5;font:15px/1.5 system-ui,sans-serif;--mint:#61efcc;--orange:#ff905e;--dim:#a5aebc;--edge:#353d48}
 main{max-width:1160px;padding:0 4% 28px;margin:auto}header,.row,.actions,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
@@ -14,9 +14,9 @@ hr{border:0;border-top:1px solid var(--edge);margin:16px 0}.player{border-top:1p
 .actions{justify-content:flex-start;gap:8px;margin:16px 0}footer{padding:14px 0;border-top:1px solid var(--edge);font-size:12px;color:var(--dim)}a{color:var(--mint)}#msg{color:#ffc59c;font-size:13px}details{margin:14px 0;color:var(--dim);font-size:14px}summary{cursor:pointer;color:#e5ebf2}code{overflow-wrap:anywhere;color:#b1d6e9}#source{overflow-wrap:anywhere}button:disabled{opacity:.45;cursor:default}
 @media(max-width:780px){.layout{grid-template-columns:1fr}main{padding:0 14px 18px}header{padding:13px 0}.brand{font-size:17px}h1{margin-top:20px}.player{padding:8px;gap:7px}.player button{min-width:56px;padding:9px}aside{padding:16px}.actions>*{flex:auto}#readout{font-size:38px}.box{border-radius:11px}}
 </style></head><body><main>
-<header><div class="brand"><i>◈</i> RobotLock <span style="font-weight:400">Motion</span></div><small>v0.2 · OFFLINE</small></header>
+<header><div class="brand"><i>◈</i> RobotLock <span style="font-weight:400">Playground</span></div><small><a href="https://github.com/priiyanshuraj/robotlock-motion">↗ RobotLock CLI</a></small></header>
 <h1 id="headline">How far off is 5°?</h1>
-<p>Replay two arm movements side by side on the same axes. Change one joint angle and watch the tip move.</p>
+<p>Explore a simplified two-link arm. This playground uses synthetic or imported angles. The RobotLock CLI checks real LeRobot datasets.</p>
 <div class="layout"><section class="box screen"><svg id="art" viewBox="0 0 700 492" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Two-link arm showing the reference and test paths"></svg>
 <div class="player"><button id="play" class="primary">Play</button><input id="frame" aria-label="Replay time" type="range" min="0" max="120" value="120"><small id="time"></small><button id="peak">Peak</button></div></section>
 <aside class="box"><div class="row"><span class="tag">Tip distance</span><small id="idx"></small></div><div id="readout"></div>
