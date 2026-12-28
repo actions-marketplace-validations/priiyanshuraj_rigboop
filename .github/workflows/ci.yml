@@ -1,4 +1,4 @@
-name: RobotLock CI
+name: Rigboop CI
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
@@ -24,11 +24,11 @@ jobs:
       - name: Test installed CLI and virtual arm
         working-directory: ${{ runner.temp }}
         run: |
-          robotlock demo
+          rigboop demo
           code=0
-          robotlock demo --fault offset || code=$?
+          rigboop demo --fault offset || code=$?
           test "$code" -eq 1
-          robotlock analyze recording --ci
+          rigboop analyze recording --ci
       - name: Run regression suites
         run: |
           python -m unittest -v
