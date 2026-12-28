@@ -61,7 +61,8 @@ class BinaryTests(test_rigboop.Tests):
         args = [BINARY, "analyze", self.root, "--ci"]
         subprocess.run(args, check=True, capture_output=True, timeout=10)
         path = self.root / ".github/workflows/rigboop.yml"
-        self.assertIn("rigboop@v0.5.0", path.read_text())
+        version = subprocess.check_output([BINARY, "--version"], text=True).strip()
+        self.assertIn("rigboop@v" + version, path.read_text())
         self.assertNotIn("python", path.read_text())
         path.write_text("custom")
         self.assertEqual(subprocess.run(args, capture_output=True, timeout=10).returncode, 2)

@@ -1,7 +1,7 @@
 #pragma once
 #include "deployment.hpp"
 namespace rb {
-inline void demo(const string &fault,Report &r) {
+inline void demo(const string &fault,Report &r,const fs::path &output={}) {
     const std::set<string> faults{"","offset","limit","timeout","wrong-id","checksum","model","status","short"};
     need(faults.count(fault),"Unknown demo fault");
     J cal=J::object(),names=J::array(),motors=J::array();
@@ -40,8 +40,24 @@ inline void demo(const string &fault,Report &r) {
     J config={{"type","act"},{"input_features",{{state,{{"shape",{6}},{"type","STATE"}}}}},
               {"output_features",{{action,{{"shape",{6}},{"type","ACTION"}}}}}};
     policy(config,rec,r);
-    hardware({{"robot_type","so101_follower"},{"robot_id","virtual"},{"use_degrees",false},
-              {"fps",30},{"cameras",J::object()},{"joints",motors}},cal,rec,r);
+    J rig={{"robot_type","so101_follower"},{"robot_id","virtual"},{"use_degrees",false},
+           {"fps",30},{"cameras",J::object()},{"joints",motors}};
+    hardware(rig,cal,rec,r);
+    if (!output.empty()) {
+        need(r.ok(),"Generated fixture did not pass checks");
+        need(fs::create_directory(output),"Choose a new directory for the sample");
+        fs::create_directory(output/"meta");
+        fs::create_directory(output/"data");
+        fs::copy_file(root/"data/sample.parquet",output/"data/sample.parquet");
+        create_new(output/"meta/info.json",metadata.dump(2)+"\n");
+        create_new(output/"config.json",config.dump(2)+"\n");
+        create_new(output/"rig.json",rig.dump(2)+"\n");
+        create_new(output/"calibration.json",cal.dump(2)+"\n");
+        r.data["sample"]=output.string();
+        r.data["mode"]="synthetic";
+        r.checked("sample_created");
+        return;
+    }
     int master,slave;
     syscheck(openpty(&master,&slave,nullptr,nullptr,nullptr)==0,"Create virtual terminal");
     Fd host(master),client(slave);

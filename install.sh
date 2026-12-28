@@ -1,13 +1,13 @@
 #!/bin/sh
-# Rigboop 0.5.0 standalone release installer. No sudo or shell startup edits.
+# Rigboop 0.6.0 standalone release installer. No sudo or shell startup edits.
 set -eu
 install_rigboop() (
     if [ "$(uname -s)/$(uname -m)" != Linux/x86_64 ]; then
-        echo "Rigboop 0.5.0 binaries support Linux x86-64 only." >&2
+        echo "Rigboop 0.6.0 binaries support Linux x86-64 only." >&2
         exit 2
     fi
-    version=0.5.0
-    digest=5746186382930c15937930e98190bcbd274e17b52071a985814c1a6f6cbf2fe3
+    version=0.6.0
+    digest=61ad2fb2cde0054901ebd193389015794edb72d2fe98f7ef068661f1419b9c08
     archive=rigboop-linux-x86_64.tar.gz
     dest=${RIGBOOP_BIN_DIR:-"$HOME/.local/bin"}
     mkdir -p "$dest"

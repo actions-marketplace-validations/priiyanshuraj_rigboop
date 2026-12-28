@@ -8,8 +8,10 @@ struct Options {
     string port,fault,required;
     bool live=false,ci=false,json=false;
 };
-const char *help=R"(Rigboop 0.5.0 | Native LeRobot preflight for Linux x86-64
+const string help=string("Rigboop ")+version+R"( | Native LeRobot preflight for Linux x86-64
   rigboop demo [--fault offset|limit|model|status|wrong-id|timeout|short|checksum]
+  rigboop init NEW_DIRECTORY
+  rigboop doctor [PROJECT]
   rigboop discover
   rigboop analyze [PROJECT] [--dataset DIR] [--model PATH] [--rig FILE]
                   [--calibration FILE] [--live [--port DEVICE]] [--ci]
@@ -28,7 +30,7 @@ Options arguments(int argc,char **argv) {
     o.command=argv[1];
     auto cmd=o.command;
     bool project=cmd=="analyze",file=cmd=="calibration",verify=cmd=="verify"||cmd=="check"||cmd=="lock";
-    need(project||file||verify||cmd=="scan"||cmd=="model"||cmd=="discover"||cmd=="demo","Unknown command");
+    need(cmd=="init"||cmd=="doctor"||project||file||verify||cmd=="scan"||cmd=="model"||cmd=="discover"||cmd=="demo","Unknown command");
     std::set<string> seen;
     bool positional=false,end=false;
     for(int i=2;i<argc;++i) {
@@ -37,7 +39,7 @@ Options arguments(int argc,char **argv) {
         if (end || a.rfind("-",0)!=0) {
             need(!positional && cmd!="discover" && cmd!="demo","Unexpected argument "+a);
             positional=true;
-            if (project) o.root=a;
+            if (project || cmd=="init" || cmd=="doctor") o.root=a;
             else o.paths[file?"calibration":"dataset"]=a;
             continue;
         }
@@ -57,7 +59,7 @@ Options arguments(int argc,char **argv) {
                  (a=="--dataset" && project)) o.paths[a.substr(2)]=value;
         else throw std::runtime_error("Unknown option "+a);
     }
-    need(project || cmd=="discover" || cmd=="demo" || positional,"Missing file or directory");
+    need(project || cmd=="doctor" || cmd=="discover" || cmd=="demo" || positional,"Missing file or directory");
     need(o.port.empty()||o.live,"--port requires --live");
     need(!o.live || (!o.ci && env("GITHUB_ACTIONS","").empty()),"Live checks are local only");
     need(!o.ci || o.paths.empty(),"--ci requires unambiguous automatic discovery");
@@ -66,7 +68,7 @@ Options arguments(int argc,char **argv) {
     if (cmd=="lock" || cmd=="check") need(o.paths.count("baseline"),"Supply --baseline");
     return o;
 }
-void discover(Options &o) {
+void discover(Options &o,Report &r) {
     std::map<string,std::vector<string>> paths;
     const std::map<string,string> keys{{"config.json","model"},{"rig.json","rig"},
                                       {"calibration.json","calibration"},{"robot.lock.json","baseline"}};
@@ -79,6 +81,18 @@ void discover(Options &o) {
         if (name=="info.json" && path.parent_path().filename()=="meta")
             paths["dataset"].push_back(path.parent_path().parent_path());
         if (keys.count(name)) paths[keys.at(name)].push_back(path);
+    }
+    if (o.command=="doctor") {
+        for (string k:{"dataset","model","rig","calibration","baseline"}) {
+            auto &list=paths[k];
+            std::sort(list.begin(),list.end());
+            r.data["candidates"][k]=list;
+            if (list.size()>1) r.fail("discovery.ambiguous","Select --"+k+" PATH for analyze");
+        }
+        if (paths["dataset"].empty()) r.fail("discovery.missing","No meta/info.json found");
+        r.data["mode"]="inventory";
+        r.checked("project_inventory");
+        return;
     }
     if (o.live && paths["calibration"].empty()) paths["calibration"]=calibrations();
     for (auto &[k,v] : paths) if (!v.empty() && !o.paths.count(k)) {
@@ -116,13 +130,15 @@ jobs:
     r.data["workflow"]=dest.string();
 }
 void run(Options o,Report &r) {
+    if (o.command=="init") return demo("",r,o.root);
+    if (o.command=="doctor") return discover(o,r);
     if (o.command=="demo") return demo(o.fault,r);
     if (o.command=="discover") {
         r.data["adapters"]=adapters(); r.data["calibrations"]=calibrations();
         r.checked("passive_inventory");return;
     }
     const bool project=o.command=="analyze";
-    if (project) discover(o);
+    if (project) discover(o,r);
     auto &p=o.paths;
     bool has_data=p.count("dataset");
     need(has_data || o.command=="calibration" || o.live,"No recording. Supply --dataset or try rigboop demo");
@@ -199,7 +215,11 @@ void render(const J &data) {
             ++i;
         }
     }
-    for (auto key : {"adapters","calibrations","workflow"})
+    if (data.contains("candidates")) {
+        for (auto &[kind,files]:data.at("candidates").items())
+            std::cout<<"  "<<kind<<" "<<files.dump()<<"\n";
+    }
+    for (auto key : {"sample","adapters","calibrations","workflow"})
         if (data.contains(key)) std::cout<<key<<" "<<data.at(key)<<"\n";
     for (auto &[code,entry] : data.at("issues").items()) {
         std::cout<<code<<" ("<<entry.at("count")<<")\n";
