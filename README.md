@@ -5,7 +5,8 @@
   &nbsp; <a href="https://github.com/priiyanshuraj/rigboop/releases/tag/v1.0.0"><strong>Download v1.0</strong></a>
   &nbsp; · &nbsp; <a href="#quickstart">Quickstart</a>
   &nbsp; · &nbsp; <a href="#github-actions">GitHub Actions</a>
-  &nbsp; · &nbsp; <a href="https://rigboop.vercel.app/">Playground ↗</a>
+  &nbsp; · &nbsp; <a href="https://rigboop.vercel.app/">Website ↗</a>
+  &nbsp; · &nbsp; <a href="https://rigboop.vercel.app/playground">Playground ↗</a>
   &nbsp; · &nbsp; <a href="CHANGELOG.md">Changelog</a>
 </p>
 
@@ -49,7 +50,7 @@ RIGBOOP_ARCHIVE="$PWD/rigboop-linux-x86_64.tar.gz" sh install.sh
 ~/.local/bin/rigboop --engine
 ```
 
-The virtual arm supports `offset`, `limit` and `model` for mismatches, plus `timeout`, `wrong-id`, `status`, `short` and `checksum` for communication errors. For a visual explanation, the separate [motion playground](https://rigboop.vercel.app/) simulates a two-link arm.
+The virtual arm supports `offset`, `limit` and `model` for mismatches, plus `timeout`, `wrong-id`, `status`, `short` and `checksum` for communication errors. For a visual explanation, the separate [motion playground](https://rigboop.vercel.app/playground) simulates a two-link arm.
 
 </details>
 
