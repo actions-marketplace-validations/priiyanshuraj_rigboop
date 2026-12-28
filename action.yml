@@ -35,4 +35,4 @@ runs:
         set -euo pipefail
         args=(analyze --require "$REQUIRED_CHECKS")
         if [[ -n "$MAX_STEP" ]]; then args+=(--max-step "$MAX_STEP"); fi
-        rigboop "${args[@]}" -- "$PROJECT_ROOT"
+        rigboop "${args[@]}" --markdown -- "$PROJECT_ROOT" | tee -a "$GITHUB_STEP_SUMMARY"

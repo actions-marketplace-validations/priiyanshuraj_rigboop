@@ -1,4 +1,5 @@
 #include "virtual.hpp"
+#include "reporting.hpp"
 #include <sstream>
 
 namespace rb {
@@ -7,7 +8,7 @@ struct Options {
     std::map<string,string> paths;
     string port,fault,required;
     double max_step=-1;
-    bool live=false,ci=false,json=false;
+    bool live=false,ci=false;
 };
 const string help=string("Rigboop ")+version+R"( | Native LeRobot preflight for Linux x86-64
   rigboop demo [--fault offset|limit|model|status|wrong-id|timeout|short|checksum]
@@ -24,7 +25,7 @@ const string help=string("Rigboop ")+version+R"( | Native LeRobot preflight for 
   rigboop verify DATASET --model CONFIG --rig FILE --calibration FILE [--weights FILE]
   rigboop lock|check   (verify arguments) --baseline FILE
 
-Use --json for reports. Exit 0 pass, 1 mismatch, 2 input or communication error.
+Use --json or --markdown for reports. Exit 0 pass, 1 mismatch, 2 input or communication error.
 Local paths only. Live mode reads SO-101 registers on a dedicated adapter.
 )";
 Options arguments(int argc,char **argv) {
@@ -52,7 +53,7 @@ Options arguments(int argc,char **argv) {
             continue;
         }
         need(seen.insert(a).second,"Duplicate flag "+a);
-        if (a=="--json") {o.json=true;continue;}
+        if (a=="--json" || a=="--markdown") continue;
         if (a=="--live" && (project||file)) {o.live=true;continue;}
         if (a=="--ci" && project) {o.ci=true;continue;}
         need(i+1<argc,"Missing value or unknown flag "+a);
@@ -256,6 +257,7 @@ void render(const J &data) {
         if (data.contains("changes") && code.rfind("calibration.",0)==0) continue;
         std::cout<<code<<" ("<<entry.at("count")<<")\n";
         for (auto &e : entry.at("examples")) std::cout<<"  "<<e.get<string>()<<"\n";
+        std::cout<<"  Next: "<<entry.at("hint").get<string>()<<"\n";
     }
     if (data.contains("bus")) {
         auto &bus=data.at("bus");
@@ -271,12 +273,20 @@ int main(int argc,char **argv) {
     if (string(argv[1])=="--version") {std::cout<<version<<"\n";return 0;}
     if (string(argv[1])=="--engine") {std::cout<<"C++17 standalone | DuckDB "<<duckdb_library_version()<<"\n";return 0;}
     Report report;
-    bool json=std::find(argv+1,argv+argc,string("--json"))!=argv+argc;
+    const auto end=std::find(argv+1,argv+argc,string("--"));
+    bool json=std::find(argv+1,end,string("--json"))!=end;
+    bool markdown=std::find(argv+1,end,string("--markdown"))!=end;
     int code=0;
-    try {run(arguments(argc,argv),report);code=report.ok()?0:1;}
+    try {
+        need(!(json && markdown),"Choose --json or --markdown");
+        run(arguments(argc,argv),report);
+        code=report.ok()?0:1;
+    }
     catch (const std::exception &e) {report.fail("input",e.what());code=2;}
     report.data["status"]=code==0?"PASS":code==1?"FAIL":"ERROR";
+    for (auto &[key,issue]:report.data["issues"].items()) issue["hint"]=hint(key);
     if (json) std::cout<<report.data.dump(2,' ',false,J::error_handler_t::replace)<<"\n";
+    else if (markdown) summary(report.data);
     else render(report.data);
     return code;
 }

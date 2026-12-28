@@ -87,3 +87,28 @@ class ProjectTests(unittest.TestCase):
         self.cli("analyze", self.root, "--max-step", "1", "--ci")
         self.assertIn("max-step: '1.0'", path.read_text())
         self.assertIn("action_step", path.read_text())
+
+    def test_markdown(self):
+        def report(*args):
+            return subprocess.run([BINARY, *args, "--markdown"], capture_output=True,
+                                  text=True, timeout=10, env={"PATH": "/nonexistent"})
+        ok = report("analyze", self.root)
+        self.assertEqual(ok.returncode, 0)
+        self.assertIn("## Rigboop PASS", ok.stdout)
+        fail = report("analyze", self.root, "--require", "secret-organization")
+        self.assertEqual(fail.returncode, 1)
+        self.assertIn("| `required` | 1 |", fail.stdout)
+        self.assertNotIn("secret-organization", fail.stdout)
+        bad = report("scan", self.work / "private-path")
+        self.assertEqual(bad.returncode, 2)
+        self.assertIn("## Rigboop ERROR", bad.stdout)
+        self.assertNotIn("private-path", bad.stdout)
+        self.cli("analyze", self.root, "--markdown", code=2)
+
+    def test_camera_guidance(self):
+        path = self.root / "config.json"
+        config = json.loads(path.read_text())
+        config["input_features"]["observation.images.private"] = dict(type="VISUAL", shape=[3, 2, 2])
+        path.write_text(json.dumps(config))
+        issue = self.cli("analyze", self.root, code=1)["issues"]["model.camera_missing"]
+        self.assertIn("camera views", issue["hint"])

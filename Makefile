@@ -22,7 +22,7 @@ $(DEPS)/json.hpp:
 	echo 'aaf127c04cb31c406e5b04a63f1ae89369fccde6d8fa7cdda1ed4f32dfc5de63  $@.tmp' | sha256sum -c -
 	mv $@.tmp $@
 
-build/native/rigboop.o: rigboop.cpp native.hpp serial.hpp virtual.hpp recording.hpp deployment.hpp $(DEPS)/duckdb.h $(DEPS)/json.hpp
+build/native/rigboop.o: rigboop.cpp reporting.hpp native.hpp serial.hpp virtual.hpp recording.hpp deployment.hpp $(DEPS)/duckdb.h $(DEPS)/json.hpp
 	mkdir -p build/native
 	$(CXX) -O2 -std=c++17 -Wall -Wextra -I$(DEPS) -c $< -o $@
 

@@ -1,5 +1,9 @@
 # Rigboop release history
 
+## v0.9.0 · Reviewable CI reports
+
+Raw logs buried the scope of each check and could reveal local names. Use `--markdown` for a compact summary without raw file values or device IDs. The GitHub Action writes a job summary on pass and failure. Each issue now has a suggested next step.
+
 ## v0.8.0 · Action continuity
 
 Minima and maxima can hide one abrupt jump. Scans now locate the peak step per joint. Set `--max-step` on scan or analyze to enforce a maximum, including across shard boundaries. The generated workflow retains that limit.
