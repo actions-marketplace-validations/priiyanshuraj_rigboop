@@ -11,7 +11,12 @@ import rigboop_project
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-VERSION = "0.4.1"
+try:
+    import _rigboop_native as native
+except ImportError:
+    native = None
+
+VERSION = "0.4.2"
 STATE, ACTION = "observation.state", "action"
 VECTORS = (STATE, ACTION)
 COLUMNS = ("index", "episode_index", "frame_index", "timestamp", *VECTORS)
@@ -114,6 +119,51 @@ def schema(info):
     return cameras
 
 
+def dense_batch(batch, info, count, previous, episodes, ranges):
+    """Try the dense C++ path. Commit results only after the entire batch passes."""
+    if native is None or not batch.num_rows or sys.byteorder != "little":
+        return None
+    # Unusual schemas, nulls and nonstandard dimensions stay on the reference path.
+    columns = [batch.column(batch.schema.get_field_index(key)) for key in COLUMNS]
+    if any(c.null_count for c in columns):
+        return None
+    if any(c.type != pa.int64() for c in columns[:3]) or columns[3].type != pa.float32():
+        return None
+    widths = [len(ranges[k]) for k in VECTORS]
+    for i, width in enumerate(widths, 4):
+        c = columns[i]
+        if width > 4096 or c.type != pa.list_(pa.float32(), width):
+            return None
+        values = c.values.slice(c.offset * width, len(c) * width)
+        if values.null_count:
+            return None
+        columns[i] = values
+
+    def storage(array):
+        size = array.type.bit_width // 8
+        start = array.offset * size
+        return memoryview(array.buffers()[1])[start:start + size * len(array)]
+
+    length, last = episodes.get(previous, (0, 0.0))
+    if last is None or info["total_episodes"] > sys.maxsize:
+        return None
+    result = native.scan_batch(*map(storage, columns), batch.num_rows, *widths, info["fps"],
+                               info["total_episodes"], count, -1 if previous is None else previous,
+                               length, last)
+    if result is None:
+        return None
+    updates, state, action = result
+    if any(ep != previous and ep in episodes for ep, _, _ in updates):
+        return None
+    for ep, n, t in updates:
+        episodes[ep] = n, t
+    for key, bounds in zip(VECTORS, (state, action)):
+        for pair, (lo, hi) in zip(ranges[key], bounds):
+            pair[0] = lo if pair[0] is None else min(pair[0], lo)
+            pair[1] = hi if pair[1] is None else max(pair[1], hi)
+    return updates[-1][0]
+
+
 def scan(root, report):
     info = read_json(root / "meta/info.json")
     cameras = schema(info)
@@ -140,6 +190,11 @@ def scan(root, report):
                 expected = pa.type_for_alias(features[key]["dtype"])
                 report.compare("vector.dtype", key, str(expected), str(dtype.value_type))
             for batch in parquet.iter_batches(batch_size=4096, columns=list(COLUMNS)):
+                completed = dense_batch(batch, info, count, previous_episode, episodes, ranges)
+                if completed is not None:
+                    previous_episode = completed
+                    count += batch.num_rows
+                    continue
                 for row in batch.to_pylist():
                     ep, frame, t = (row[k] for k in ("episode_index", "frame_index", "timestamp"))
                     where = f"{path.name} row {count} episode {ep} frame {frame}"
@@ -390,6 +445,7 @@ def render(data):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", action="version", version=VERSION)
+    parser.add_argument("--engine", action="version", version="C++17 + Python fallback" if native else "Python")
     commands = parser.add_subparsers(dest="command", required=True)
     for name, help_text in [
         ("scan", "Read all numeric frames in a LeRobot dataset"),

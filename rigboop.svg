@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-labelledby="title desc">
+  <title id="title">Rigboop · Preflight checks for LeRobot</title>
+  <desc id="desc">A robotic gripper holds a mint check mark. Its elbow is marked with a dashed orange calibration arc.</desc>
+  <defs>
+    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r="1.2" fill="#32404b"/></pattern>
+    <linearGradient id="fade"><stop stop-color="#0d141b"/><stop offset=".35" stop-color="#0d141b" stop-opacity="0"/></linearGradient>
+    <g id="joint">
+      <circle r="33" fill="#172330" stroke="#dce7ee" stroke-width="5"/>
+      <circle r="23" fill="#273744" stroke="#546b7d" stroke-width="2"/>
+      <circle r="12" fill="#0d141b" stroke="#a1b8c9" stroke-width="3"/>
+      <path d="M-5 0H5M0-5V5" stroke="#dce7ee" stroke-width="2"/>
+    </g>
+  </defs>
+  <rect width="1200" height="300" rx="18" fill="#0d141b"/>
+  <rect x="540" width="660" height="300" rx="18" fill="url(#dots)"/>
+  <rect x="540" width="660" height="300" rx="18" fill="url(#fade)"/>
+  <g font-family="Arial, Helvetica, sans-serif">
+    <g transform="translate(54 48)">
+      <path d="M0 0h35M0 8h21" stroke="#68e7c0" stroke-width="4"/>
+      <text x="50" y="11" font-family="monospace" font-size="17" letter-spacing="3" fill="#82e7cc">ROBOTICS  /  CLI</text>
+    </g>
+    <text x="48" y="167" font-size="110" letter-spacing="-5" font-weight="bold" fill="#f3f8fa">Rigboop<tspan fill="#68e7c0">.</tspan></text>
+    <text x="54" y="232" fill="#c4d1dd" font-size="32">Preflight checks for LeRobot</text>
+  </g>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M621 265H1147M685 259V271M808 259V271M1030 259V271" stroke="#536977" stroke-width="2"/>
+    <path d="M830 82L738 193" stroke="#40586b" stroke-width="52"/>
+    <path d="M815 78L723 189" stroke="#d8e7ed" stroke-width="46"/>
+    <path d="M815 78L723 189" stroke="#7892a2" stroke-width="8"/>
+    <path d="M815 78L1005 115" stroke="#425b70" stroke-width="44"/>
+    <path d="M815 71L1005 108" stroke="#edf5f6" stroke-width="38"/>
+    <path d="M869 81L945 96" stroke="#91aabb" stroke-width="7"/>
+    <path d="M770 49A53 53 0 0 1 866 59" stroke="#ff9d6d" stroke-width="3" stroke-dasharray="4 7"/>
+    <path d="M809 17L809 28" stroke="#ff9d6d" stroke-width="4"/>
+    <path d="M676 252L690 190H757L772 252Z" fill="#273d4f" stroke="#93a9b8" stroke-width="3"/>
+    <rect x="654" y="242" width="139" height="21" rx="6" fill="#d5e6ed"/>
+    <path d="M677 252h23" stroke="#087e6c" stroke-width="6"/>
+    <use xlink:href="#joint" transform="translate(723 189)"/>
+    <use xlink:href="#joint" transform="translate(815 73)"/>
+    <circle cx="815" cy="73" r="9" fill="#ff9d6d"/>
+    <path d="M1005 109L1030 140V162" stroke="#a8bfcd" stroke-width="24"/>
+    <use xlink:href="#joint" transform="translate(1005 109) scale(.74)"/>
+    <path d="M1006 163H1054" stroke="#eff8ff" stroke-width="16"/>
+    <path d="M1006 167L984 187V214L995 223M1054 167L1076 187V214L1065 223" stroke="#a1bbcc" stroke-width="10"/>
+    <circle cx="1030" cy="210" r="30" fill="#68e7c0"/>
+    <path d="M1016 209L1026 219L1044 200" stroke="#0e3631" stroke-width="7"/>
+    <path d="M1098 202h14M1092 182l10-6M1092 222l10 6" stroke="#68e7c0" stroke-width="3"/>
+  </g>
+</svg>

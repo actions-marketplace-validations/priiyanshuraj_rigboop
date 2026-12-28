@@ -1,10 +1,10 @@
 [build-system]
-requires = ["setuptools>=65"]
+requires = ["setuptools>=65", "pybind11>=2.12,<4"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "rigboop"
-version = "0.4.1"
+version = "0.4.2"
 description = "LeRobot dataset, policy and hardware preflight checks"
 readme = "README.md"
 license = {file = "LICENSE"}

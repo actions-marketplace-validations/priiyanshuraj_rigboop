@@ -1,168 +1,227 @@
-# Rigboop
+![Rigboop · Preflight checks for LeRobot](rigboop.svg)
 
-**Check a LeRobot project before your next rollout.** One command finds the dataset, policy, weights and robot files in your working directory. Run the same checks on pull requests. On a dedicated SO-101 follower, compare saved calibration with servo registers.
+<p align="center">
+  <a href="https://github.com/priiyanshuraj/rigboop/actions/workflows/ci.yml"><img alt="Rigboop CI" src="https://github.com/priiyanshuraj/rigboop/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  &nbsp; <a href="https://github.com/priiyanshuraj/rigboop/releases/latest">Latest release</a>
+  &nbsp; · &nbsp; <a href="#quickstart">Quickstart</a>
+  &nbsp; · &nbsp; <a href="#github-actions">GitHub Actions</a>
+  &nbsp; · &nbsp; <a href="https://rigboop.vercel.app/">Playground ↗</a>
+  &nbsp; · &nbsp; <a href="LICENSE">License</a>
+</p>
 
-[Try without hardware](#try-without-hardware) · [Connect a project](#connect-a-project) · [Live checks](#live-so-101-checks) · [GitHub Actions](#github-actions) · [Playground ↗](https://rigboop.vercel.app/)
+**Will this policy work with the files and robot setup I have?** Six joint dimensions can match perfectly while the policy expects a wrist camera your recording never had. Rigboop catches that mismatch before you start a rollout.
 
-## Connect a project
+Run it locally or in a pull request. It reads LeRobot Parquet rows, exported policy files and saved calibration. No GPU, ROS or connected arm is needed for the offline checks.
 
-From your project directory, run this with [uv](https://docs.astral.sh/uv/) and Git installed.
+## Quickstart
+
+### Try a broken robot without owning one
+
+With [uv](https://docs.astral.sh/uv/) and Git on Linux, macOS or WSL, run one command.
 
 ```bash
-uvx --from git+https://github.com/priiyanshuraj/rigboop.git@v0.4.1 rigboop analyze --ci
+uvx --from git+https://github.com/priiyanshuraj/rigboop.git@v0.4.2 rigboop demo --fault offset
 ```
 
-This analyzes local files and writes `.github/workflows/rigboop.yml` after a passing run. Review and commit that file to enable CI. Omit `--ci` for a read-only project scan. For repeated use, install once in a Python 3.10+ environment.
+A virtual SO-101 follower replies to the real serial client. We changed the elbow offset by seven ticks. Look for these lines in the report.
+
+```text
+serial.homing_offset (1)
+  elbow_flex expected 0, found 7
+virtual | 6/6 STS3215 motors read
+```
+
+**Exit 1 is intentional.** Remove `--fault offset` and the same test should pass. Both runs use a temporary recording and virtual ports.
+
+### Check your own project
+
+Run these two commands from your project directory in a Python 3.10+ environment with Git installed.
 
 ```bash
-python -m pip install 'git+https://github.com/priiyanshuraj/rigboop.git@v0.4.1'
+python -m pip install 'git+https://github.com/priiyanshuraj/rigboop.git@v0.4.2'
 rigboop analyze
 ```
 
-- Discovery looks for a LeRobot root with `meta/info.json`, policy `config.json`, adjacent `model.safetensors`, `rig.json`, `calibration.json` and `robot.lock.json`. A dataset alone runs the dataset scan. The first output line names the checks performed.
-- Multiple candidates require explicit paths, e.g. `rigboop analyze --dataset ./recording --model ./checkpoint`. For these projects, use an explicit command in CI. Discovery skips hidden directories, virtual environments, videos and common build folders.
-- A policy and a rig are optional. A rig check needs a model and calibration. An unpaired calibration file receives a structural SO-101 check. Missing inputs to a requested check fail the run.
-- Use `--json` for automation. Exit 0 means the listed checks passed, 1 means a mismatch and 2 means incomplete input or communication failure. Do not treat partial coverage as approval to operate.
+Start with a single dataset. Rigboop discovers additional files as you add them. **Read the first output line** to see exactly which checks ran. A dataset-only pass tells you nothing about a missing policy or a disconnected arm.
 
-**Source available under the [personal-use license](LICENSE).** Organizational and commercial use, including internal evaluation and CI, requires a paid license in advance.
+| What you have | What Rigboop checks | Command |
+| --- | --- | --- |
+| A recording | Frame counts, indices, timestamps, invalid values and joint ranges | `rigboop scan ./recording` |
+| A recording and a policy | State and action dimensions, camera names and shapes | `rigboop model ./recording --model ./policy` |
+| A complete project | All discovered inputs, including a rig, calibration and any baseline | `rigboop analyze` |
+| A reviewed setup | Changes to files, motor calibration and device IDs | [Create a baseline](#catch-drift) |
+| A dedicated SO-101 follower | Saved offsets and position limits versus servo registers | [Read the live checks guide](#live-so-101-checks) |
+| A pull request | The checks you require on every revision | `rigboop analyze --ci` |
 
-## Try without hardware
+## A real mismatch
 
-```bash
-uvx --from git+https://github.com/priiyanshuraj/rigboop.git@v0.4.1 rigboop demo
-```
+We paired two independent public artifacts as a negative test. The [SO-101 dataset](https://huggingface.co/datasets/ud-smart-city/lerobot-so-101-manipulations) passed its numeric scan. The [ACT policy config](https://huggingface.co/haymanmk/so101_act_policy/blob/main/config.json) then failed the camera check.
 
-On Linux, macOS or WSL this generates a tiny synthetic Parquet recording and opens a pair of virtual serial terminals. The actual serial client requests three register blocks from each of six emulated motors. The peer returns binary status packets. The demo never opens physical adapters.
+| Check | Recording | Policy | Result |
+| --- | --- | --- | --- |
+| Numeric frames | 5,370 across 5 episodes at 30 fps | — | Pass |
+| State / action width | 6 / 6 | 6 / 6 | Pass |
+| Camera inputs | `gripper`, `top`, `right_side` | `front`, `wrist` | **2 missing** |
 
-After installation, try `rigboop demo --fault offset`. The elbow should fail with an expected offset of 0 and an observed offset of 7. Try `limit`, `model`, `checksum`, `status`, `wrong-id`, `short` or `timeout` for other failures. The separate [visual playground](https://rigboop.vercel.app/) illustrates geometry only.
+**Next step** · Check which physical views the policy was trained on. Renaming a camera key cannot change its viewpoint. This result applies only to the selected pairing.
 
-## Live SO-101 checks
+<details>
+<summary><strong>Reproduce the comparison from Hugging Face</strong></summary>
 
-```bash
-rigboop discover
-rigboop analyze --live
-```
-
-`discover` lists common USB serial bridges and saved follower calibrations without opening ports. A bridge does not identify an arm. Only use live mode on a stationary, secured SO-101 follower with a dedicated adapter, no active controller and known wiring. Disconnect unrelated serial devices or select the known port explicitly. Opening a serial port can affect control lines on some adapters.
-
-Live mode selects exactly one matching adapter or stops. Use `rigboop analyze --live --port /dev/ttyACM0 --calibration ./follower.json` to resolve ambiguity. It looks for project calibration first, then the LeRobot calibration cache under `robots/so_follower` or `robots/so101_follower`. It honors `HF_LEROBOT_CALIBRATION` and `HF_LEROBOT_HOME`. An empty directory with a known calibration works for a bus-only check.
-
-| Live coverage | Details |
-| --- | --- |
-| Bus | Feetech STS3215, model 777, standard SO-101 motor IDs 1–6, 1 Mbps |
-| Read requests | Model number at 3, min/max position limits at 9 and 11, signed homing offset at 31 |
-| Differences | Reports joint names and expected vs observed register values |
-| Errors | Rejects wrong IDs, incomplete packets, invalid checksums and servo error status |
-| Boundaries | No torque, motion or register-write instructions. No physical angle measurement, drive-mode readback, mechanical alignment or live camera validation. |
-
-This release has been exercised against virtual serial ports. Physical adapter timing, servo firmware variants and a real arm remain unverified. A matching register dump cannot prove that a joint is mechanically aligned or safe to move. Compare with the [LeRobot SO-101 instructions](https://huggingface.co/docs/lerobot/main/en/so101) before using hardware.
-
-## GitHub Actions
-
-Upgrading from v0.4.0? Replace the previous action reference with `priiyanshuraj/rigboop@v0.4.1` and change CLI calls to `rigboop`. Keep only one preflight workflow to avoid running checks twice.
-
-`rigboop analyze --ci` creates a hosted Ubuntu workflow with read-only repository permissions. It records the names of successful offline checks so dropping a model or calibration cannot silently reduce required coverage. It never writes calibration data, local paths or secrets to the workflow, and refuses to replace customized workflows. The runner must have the same required artifacts after checkout. Keep private data out of Git and supply fixtures or a controlled artifact retrieval step when needed.
-
-To reuse the [composite action](action.yml) in an existing Ubuntu job after checkout and Python setup, add this step.
-
-```yaml
-- uses: priiyanshuraj/rigboop@v0.4.1
-  with:
-    root: ./training-run
-    require: dataset,model_config,hardware_files
-```
-
-The action installs Rigboop in the job's Python environment. Live mode is disabled in GitHub Actions. The [repository workflow](.github/workflows/ci.yml) tests the action and serial emulator with synthetic data.
-
-## Install
-
-For development or Hugging Face imports, clone this repository and install the Hub extra. No GPU or ROS required.
+Install the optional Hub extra and run the two checks. The second command should exit 1 with `model.camera_missing` for these revisions.
 
 ```bash
-git clone https://github.com/priiyanshuraj/rigboop.git
-cd rigboop
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install '.[hub]'
-rigboop --version
-```
-
-## Reproduce a real mismatch
-
-```bash
+python -m pip install 'rigboop[hub] @ git+https://github.com/priiyanshuraj/rigboop.git@v0.4.2'
 DATA=hf://ud-smart-city/lerobot-so-101-manipulations
 rigboop scan "$DATA"
 rigboop model "$DATA" --model hf://haymanmk/so101_act_policy
 ```
 
-These are **independent** public artifacts paired deliberately for a negative test. With local copies of the [SO-101 recording](https://huggingface.co/datasets/ud-smart-city/lerobot-so-101-manipulations) and the [ACT config](https://huggingface.co/haymanmk/so101_act_policy/blob/main/config.json), the scan passed and the second command exited 1.
+Use `hf://owner/name@revision` to pin inputs. The Hub adapter requests dataset metadata, data Parquet shards and model config as applicable. Shards can be large. It skips separate videos and model weights. Use local paths for offline runs.
 
-| Evidence | Result |
-| --- | --- |
-| Numeric data | 5,370 frames, 5 episodes, 30 fps |
-| Frames per episode | 1,039 · 989 · 1,143 · 1,085 · 1,114 |
-| State and action | 6 values each, both widths match |
-| Recorded views | gripper, top, right_side |
-| Required views missing | **front**, **wrist** |
+</details>
 
-This is a mismatch between the two selected files. It says nothing about how that policy performs on its own training data. Use explicit adapters and verify view semantics before remapping cameras.
+## Connect your files
 
-Hub inputs accept `hf://owner/name@revision`. They fetch metadata, all data Parquet shards and the model config as applicable. Shards can be large. Video files and model weights are excluded. For offline use, replace either ID with a local path. Data stays local during analysis.
+`analyze` searches the current directory or the project root you supply. No central service or project manifest is required.
 
-## Check a robot setup
+| Input | Discovery rule | When to supply it |
+| --- | --- | --- |
+| Dataset | `meta/info.json` and `data/**/*.parquet` | Required for offline analysis |
+| Policy | `config.json` with LeRobot input and output features | Compare state, actions and required views |
+| ACT weights | `model.safetensors` beside the config | Check selected tensor dimensions and byte ranges |
+| Hardware profile | `rig.json` | Compare device IDs, joint order and camera shapes |
+| Calibration | `calibration.json` | Required with a rig. Without a rig, validates the standard SO-101 file structure |
+| Baseline | `robot.lock.json` | Detect drift against a reviewed setup |
 
-Start with the synthetic fixture to see the file formats. It writes two small Parquet shards, a policy config, a profile and a calibration file into a **new** directory. These example values must never be used to drive hardware.
+If multiple candidates exist, choose paths explicitly. The example assumes one recording and one exported model.
 
 ```bash
-python make_demo.py demo
-rigboop verify demo --model demo/config.json --rig demo/rig.json --calibration demo/calibration.json
+rigboop analyze --dataset ./recording --model ./policy
 ```
 
-For your own setup, use a complete local recording with `meta/info.json` and `data/**/*.parquet`. Supply the exported policy directory or its `config.json`. Replace the example calibration with your follower's existing LeRobot calibration JSON. Use the actual values from your deployment for each field in the [example profile generator](make_demo.py).
+<details>
+<summary><strong>Build a sample project and inspect the hardware profile</strong></summary>
 
-| Profile field | What to enter |
-| --- | --- |
-| `robot_type`, `robot_id` | Exact recording type and stable identifier for this arm |
-| `fps`, `use_degrees` | Intended policy rate and configured angle mode. This version assumes direct replay at recording rate. |
-| `joints` | Ordered list of motor names without `.pos` and numeric IDs. Optional `action_range` is [min, max] in the dataset's action units. |
-| `cameras` | Full observation key mapped to a unique device ID string and `shape` in height, width, channels order |
-
-**Lock a reviewed setup once.** Keep the lock private as it contains the hardware profile. Rigboop refuses to overwrite a baseline. Review any proposed replacement separately.
+From a repository checkout after installation, generate a new directory with two synthetic Parquet shards, a policy config, a rig and a calibration file.
 
 ```bash
-inputs=(./recording --model ./pretrained_model --rig ./rig.json --calibration ./follower.json)
+python make_demo.py example
+rigboop analyze example
+```
+
+Open `example/rig.json` as a template. Replace every example value before comparing with a real setup. Keep actual calibration and baselines private. Never use synthetic values to configure hardware.
+
+| Profile field | Expected value |
+| --- | --- |
+| `robot_type`, `robot_id` | Recording type and stable arm identifier |
+| `fps`, `use_degrees` | Policy rate for direct replay and configured angle mode |
+| `joints` | Ordered motor names without `.pos` and numeric IDs. Optional `action_range` uses the recording's action units |
+| `cameras` | Full observation keys with unique ID strings and shapes in height, width, channels order |
+
+The rig check requires a model config, a dataset and saved calibration. The rig describes your deployment. Identical array widths alone cannot prove matching joint order or units.
+
+</details>
+
+<details>
+<summary><strong>Supported data and model formats</strong></summary>
+
+- **LeRobot v2/v3** · Complete, zero-based recordings in shard order with `index`, `episode_index`, `frame_index`, `timestamp`, `observation.state` and `action`. Intervals more than half a frame away from the declared cadence are flagged.
+- **Policy config** · LeRobot state and visual inputs with one action output. Recorded image axes are converted to channels-first order. Extra required inputs that Rigboop cannot check are reported. No video decoding, preprocessing or inference runs.
+- **ACT checkpoints** · The optional `--weights` check reads Safetensors offsets, action head weight and bias, and decoder position embedding. Supported head formats are F16, BF16, F32 and F64. The remaining model tensors are outside this shape check. For a config-only check, use `rigboop model` without `--weights`.
+- **Hardware profiles** · Single-arm position control with matching named state and action order. Hardware tick values are separate from recorded action units.
+
+</details>
+
+## Catch drift
+
+After reviewing the files, capture the setup once. Run `check` again after exporting a new policy, changing a camera or recalibrating an arm.
+
+```bash
+inputs=(./recording --model ./policy --rig ./rig.json --calibration ./calibration.json)
 rigboop lock "${inputs[@]}" --baseline robot.lock.json
 rigboop check "${inputs[@]}" --baseline robot.lock.json --json > report.json
 ```
 
-For a local ACT checkpoint, add `--weights ./pretrained_model/model.safetensors` to both commands. This checks the action head's weight and bias and the decoder position embedding against the config, checks tensor offsets, and pins the file digest. Supported head formats are F16, BF16, F32 and F64. Omit this flag for config-only comparisons.
+This Bash example pins the metadata, Parquet bytes, policy config, rig fields and per-motor calibration fingerprints. If your policy directory has a checkpoint, add `--weights ./policy/model.safetensors` to the array to track it too. Re-encoding a shard can change the fingerprint. Rigboop refuses to overwrite a lock. Review changes before replacing it.
 
-In a test pipeline, run `check` after exporting a policy or changing a rig. Preserve the JSON report and require exit 0 for this step. **0** means requested checks passed, **1** means mismatch or drift, **2** means incomplete, unsupported or unreadable input. A scan alone only covers dataset checks.
+## GitHub Actions
 
-## Coverage and limits
+Run `rigboop analyze --ci` at the root of an unambiguous project. After a passing check, review and commit the generated `.github/workflows/rigboop.yml`. It records the required checks so a missing file cannot silently reduce coverage.
 
-- **Dataset** reads numeric columns in batches. Checks total counts, global and per-episode indices, missing or repeated frames, non-finite values, vector widths and data types. Intervals deviating by more than half a frame from the declared cadence are flagged. Reports per-joint extrema and episode lengths. Expects complete, zero-based LeRobot v2/v3 position recordings in shard order.
-- **Policy** compares exported LeRobot state and action signatures and required visual keys, converting recorded image axes to model CHW. Optional feature names are checked when present. No inference, preprocessing, full weight validation or video decoding. Config dimensions alone cannot establish training joint order or units.
-- **Hardware** targets single-arm position rigs such as SO-101 with the same named state and action order. Compares motor IDs, validates calibration ranges and drive modes, and checks declared camera shapes. Calibration ticks are separate from recorded action units. The profile is operator-supplied. Device IDs and angle mode are pinned for drift, even when absent from dataset metadata.
-- **Baseline** tracks metadata, Parquet bytes, policy config, optional checkpoint, rig fields and per-motor calibration fingerprints. Re-encoding a shard can trigger drift. Protect the baseline independently. A baseline match alone cannot establish physical calibration or safety.
+Already have an Ubuntu job? After checkout and Python setup, add the [composite action](action.yml).
 
-Only explicit local live mode sends register reads to a physical device. Use independent physical checks before deployment.
-
-## Development
-
-```bash
-python -m unittest -v
-node --test motion.test.cjs
+```yaml
+- uses: priiyanshuraj/rigboop@v0.4.2
+  with:
+    root: ./training-run
+    require: dataset,model_config,hardware_files
 ```
 
-The Python suite generates its own Parquet data and small tensor fixtures. Node.js 20+ is only for the separate playground tests.
+The runner needs the required files. Use fixtures or a controlled download step for private data. For multiple models or datasets, run explicit CLI commands in your job. The generated workflow uses read-only repository permissions. Live serial checks are disabled on GitHub Actions.
 
-## Playground
+| Exit | Meaning | What to do |
+| --- | --- | --- |
+| `0` | Requested checks passed | Confirm the list of checks covers your use case |
+| `1` | Mismatch, missing required check or drift | Inspect the issue code and examples |
+| `2` | Invalid input, unsupported format or communication failure | Check paths, schema and connection before retrying |
 
-[Open the motion playground on Vercel ↗](https://rigboop.vercel.app/)
+Add `--json` to a check for structured output. Each issue includes a count and up to three examples. Use `rigboop analyze --help` for path overrides and `--require`.
 
-Explore how an angular offset changes a two-link arm's tip position. Try the included [paired trace](offset.csv) or import a time-aligned CSV using the same header. The simulation is separate from all Rigboop checks.
+## Live SO-101 checks
 
-## License
+> [!WARNING]
+> The serial client has been tested with virtual ports only. Matching registers cannot establish mechanical alignment or safe motion. Use a secured, stationary follower with known wiring, a dedicated adapter and no active controller. Opening a port can affect control lines.
 
-[Rigboop Personal Use License](LICENSE) · Source available. Free for private noncommercial personal projects. All organizational and commercial use requires a separate paid license in advance. [Contact the maintainer](https://github.com/priiyanshuraj) for licensing. Third-party datasets and models retain their own terms.
+`rigboop discover` lists possible USB adapters and saved calibrations without opening a port. A USB bridge alone cannot identify a robot.
+
+<details>
+<summary><strong>Read registers on a dedicated follower</strong></summary>
+
+After identifying the correct adapter and calibration, select them explicitly.
+
+```bash
+rigboop analyze --live --port /dev/ttyACM0 --calibration ./follower.json
+```
+
+For a bus-only check, run in an empty directory with the calibration path outside it. Without `--port`, live mode requires exactly one matching adapter. Calibration discovery checks the project first and then the LeRobot cache under `robots/so_follower` or `robots/so101_follower`. It honors `HF_LEROBOT_CALIBRATION` and `HF_LEROBOT_HOME`.
+
+The client sends three addressed reads to each Feetech STS3215 motor at 1 Mbps, using IDs 1–6. It checks model 777, position limits and signed homing offset. It rejects incorrect IDs, truncated packets, checksum errors and servo error replies. It sends no register writes, torque changes or motion commands. It does not verify live cameras, drive mode or physical joint angles.
+
+See the [LeRobot SO-101 guide](https://huggingface.co/docs/lerobot/main/en/so101) for hardware setup.
+
+</details>
+
+## Under the hood
+
+The [C++17 scanner](scan.cpp) reads dense Arrow buffers directly. The [Python CLI](rigboop.py) handles project discovery, file loading and reporting. Unsupported layouts, nulls and suspect batches go through the reference scanner for detailed diagnostics. Installations without a working compiler can use the Python fallback. Run `rigboop --engine` to check your build.
+
+<details>
+<summary><strong>Benchmark, tests and development with GitNexus</strong></summary>
+
+On one local run of the 5,370-frame recording above, the median warm scan took **2.54 ms with C++ enabled** and **47.30 ms with Python alone**. These are 11 in-process runs per path including Parquet reads and hashing, excluding installation, downloads and CLI startup. Results depend on the machine and data layout. The benchmark compares reports and fingerprints on every run.
+
+```bash
+git clone https://github.com/priiyanshuraj/rigboop.git
+cd rigboop
+python -m pip install -e .
+rigboop --engine
+python -m unittest -v
+node --test motion.test.cjs
+python benchmark.py /path/to/local/recording
+```
+
+Use a C++17 compiler for the benchmark and native parity tests. Set `RIGBOOP_PURE_PYTHON=1` during installation to skip native compilation. Node.js 20+ is used for the playground tests. The virtual arm also supports `limit`, `model`, `timeout`, `checksum`, `status`, `wrong-id` and `short` faults.
+
+To inspect callers before changing the scanner, run [GitNexus](https://github.com/abhigyanpatwari/GitNexus) from the repository root. Its index stays local and is excluded from version control.
+
+```bash
+npx gitnexus@1.6.12 analyze --index-only
+npx gitnexus@1.6.12 impact scan --file rigboop.py --include-tests
+```
+
+</details>
+
+---
+
+[Open the motion playground](https://rigboop.vercel.app/) to explore how joint offsets affect a two-link arm. This separate visualization uses synthetic or imported angles. · [License](LICENSE)
