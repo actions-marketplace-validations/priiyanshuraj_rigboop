@@ -4,7 +4,7 @@ permissions:
   contents: read
 jobs:
   preflight:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
@@ -13,6 +13,10 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - name: Install static OpenSSL dependency on Ubuntu 26.04
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libjitterentropy3-dev
       - name: Install reference test harness and create synthetic project
         run: |
           python -m pip install .
