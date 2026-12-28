@@ -1,13 +1,13 @@
 #!/bin/sh
-# Rigboop 1.0.0 standalone release installer. No sudo or shell startup edits.
+# Rigboop 1.1.0 standalone release installer. No sudo or shell startup edits.
 set -eu
 install_rigboop() (
     if [ "$(uname -s)/$(uname -m)" != Linux/x86_64 ]; then
-        echo "Rigboop 1.0.0 binaries support Linux x86-64 only." >&2
+        echo "Rigboop 1.1.0 binaries support Linux x86-64 only." >&2
         exit 2
     fi
-    version=1.0.0
-    digest=8b1a5a73f9f86a4b64d72bb2f965a00e2d1ecf987fb1c96e76a7c41e5a09e0ad
+    version=1.1.0
+    digest=a371c99803656b580dbb88dda17176b9695e9ef9c47c6af82fb0f6531c054c8a
     archive=rigboop-linux-x86_64.tar.gz
     dest=${RIGBOOP_BIN_DIR:-"$HOME/.local/bin"}
     mkdir -p "$dest"
@@ -30,8 +30,8 @@ install_rigboop() (
     mv -fT "$work/rigboop" "$dest/rigboop"
     printf 'Installed Rigboop %s at %s/rigboop\n' "$version" "$dest"
     case ":$PATH:" in
-        *":$dest:"*) echo "Try: rigboop demo" ;;
-        *) printf 'Try: "%s/rigboop" demo\nAdd %s to PATH for the short command.\n' "$dest" "$dest" ;;
+        *":$dest:"*) echo "Try: rigboop --help" ;;
+        *) printf 'Try: "%s/rigboop" --help\nAdd %s to PATH for the short command.\n' "$dest" "$dest" ;;
     esac
 )
 install_rigboop

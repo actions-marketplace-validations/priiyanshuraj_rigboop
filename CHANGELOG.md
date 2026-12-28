@@ -1,5 +1,15 @@
 # Rigboop release history
 
+## v1.1.0 · Robot hardware preflight
+
+- Monitor named position feedback from controller streams, CSV or JSON Lines. An optional ROS 2 subscriber captures JointState.
+- Probe a stationary SO-101 over a dedicated serial adapter and compare readings with a reviewed fixture.
+- Open the offline URDF viewer, check sampled contacts, compare measured motion and export a review.
+- Verify independently pinned review files, tracking thresholds, telemetry and document references from CI. Existing LeRobot checks remain available.
+- The direct adapter has been tested on pseudo-terminals. No physical robot tests or industrial certification are claimed.
+
+See the [hardware guide](HARDWARE.md).
+
 ## v1.0.0 · Repeatable preflight
 
 A complete project previously needed separate arguments to create and check its baseline. Run `rigboop snapshot` once after review, then `rigboop analyze` on every change. Snapshot includes a colocated ACT checkpoint and refuses to replace a lock. JSON reports carry `schema_version: 1` and an explicit exit code for integrations. Live mode rejects marked sample projects.

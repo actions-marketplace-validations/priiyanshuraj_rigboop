@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'">
+<title>My robot · Rigboop</title>
+<meta name="description" content="Load a URDF and local STL files. Drag a tool, adjust joints and teach poses in the browser. Inspect joint recordings and export a review.">
+<link rel="icon" href="/mark.svg"><link rel="stylesheet" href="/site.css"><link rel="stylesheet" href="/lab.css"><link rel="stylesheet" href="/robot.css">
+</head><body>
+<header><div class="wrap bar"><a class="brand" href="/"><img src="/mark.svg" width="34" height="34" alt="">Rigboop</a><a href="/playground">← Playground</a></div></header>
+<main class="wrap">
+<div class="top"><div><h1>My robot</h1><p>Open a robot description. Guide the tool. Check contacts and review hardware readings.</p></div>
+<div class="row"><button id="guide" class="btn">Quick tour</button><button id="load" class="btn primary">Open URDF</button></div></div>
+<input type="file" hidden multiple id="files" accept=".urdf,.xml,.stl,.xacro">
+<input type="file" hidden id="trace" accept=".csv,.json">
+<div id="noticeBox" role="alert" hidden></div>
+<div class="guideBox row" hidden id="tour"><strong id="step"></strong><span id="tip"></span><button class="btn" id="next">Next</button><button class="link" id="finish">Skip</button></div>
+<section class="lab">
+<div class="pane visual">
+<div class="panelhead"><span id="name">Opening sample…</span><small id="count"></small></div>
+<div id="scene">
+<canvas id="model" aria-label="3D robot. Drag to rotate. Use joint controls for keyboard input."></canvas>
+<div id="mode"></div><a id="contactBadge" href="#sweep">Checking geometry</a>
+<button id="handle" aria-label="Drag selected tool in the view plane" title="Drag tool">✥</button>
+<div id="camera"><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button><button id="fit">Fit</button><button id="bones" aria-pressed="false">Joints</button></div>
+</div>
+<div class="tool"><label>Guide link<select id="link"></select></label><output id="xyz"></output></div>
+<div id="hint">Drag the mint target to guide the selected link. Drag the background to orbit.</div>
+</div>
+<div class="pane controls">
+<div class="panelhead">Joint controls <button class="link" id="zero">Reset pose</button></div>
+<div id="inputs"></div>
+<div class="pad"><div class="row"><button class="btn primary" id="teach">Save pose</button><button id="play" class="btn">Play</button><button id="undo" class="link">Undo</button><button id="clear" class="link">Clear</button></div>
+<div class="row scrub"><input aria-label="Motion timeline" type="range" id="timeline" min="0" max="1" step="any" value="0"><small id="at">0 poses</small></div>
+<div id="feedback" role="status"></div></div>
+</div></section>
+<div class="evidenceGrid">
+<section id="sweep" class="pane">
+<div class="panelhead">Collision check<button class="link" id="scanPath">Scan motion</button></div>
+<div class="pad">
+<div id="contactText" role="status"></div>
+<div id="pathText"></div><button hidden class="link" id="jumpContact">Show first contact →</button>
+<div class="row smallrow"><label><input type="checkbox" id="near"> Include adjacent links</label><label><input type="checkbox" id="fixture"> Workcell box</label></div>
+<div id="boxForm" hidden>
+<p>Centre and size along X, Y and Z in millimetres, relative to the model root.</p>
+<div class="xyzrow"><span>Centre</span><input type="number" aria-label="Centre X" value="340"><input type="number" aria-label="Centre Y" value="0"><input type="number" aria-label="Centre Z" value="320"></div>
+<div class="xyzrow"><span>Size</span><input type="number" aria-label="Size X" min="0.01" value="100"><input type="number" aria-label="Size Y" min="0.01" value="100"><input type="number" aria-label="Size Z" min="0.01" value="100"></div>
+<button class="link" id="setBox">Apply box</button></div>
+<details><summary>Geometry coverage</summary><p id="coverage"></p>
+<p>Uses URDF collision geometry first, then visual shapes. Checks triangle intersections and estimates containment for closed solids. Curves are tessellated. Missing, open or disconnected meshes can give incorrect results.</p>
+<p>The scan samples your saved motion every 2° or 2 mm of joint travel at most, up to 25,000 samples. Contacts between samples can be missed. Only modelled links and the optional box are checked.</p></details>
+</div></section>
+<section class="pane" id="device">
+<div class="panelhead">Device readings<button class="link" id="deviceRead">Open CLI JSON</button></div>
+<div class="pad">
+<p>Any controller with named joint feedback can use a hardware profile. Generate one from this URDF, review it and run <code>rigboop monitor</code> on the controller log.</p>
+<div class="row smallrow"><button id="saveProfile" class="btn">Export hardware profile</button><a href="#measuredSection" class="link" id="viewTrace">Compare readings</a></div>
+<hr><b>Optional SO-101 adapter</b>
+<div id="deviceStatus">No SO-101 report loaded. Compare motor IDs, models, offsets and register limits against a reviewed calibration.</div>
+<div class="row smallrow"><button id="baseline" class="btn">Add calibration</button><button class="link" hidden id="removeEvidence">Clear readings</button></div>
+<input id="deviceInput" type="file" accept=".json" hidden><input id="baselineInput" type="file" accept=".json" hidden>
+<details><summary>Collect a read-only report</summary>
+<p>Only for a secured, stationary SO-101 with a dedicated adapter and no active controller. Check the port and calibration with your integrator first. Opening a port can affect control lines. <a class="link" href="https://github.com/priiyanshuraj/rigboop#live-so-101-checks">Read the hardware guide</a>.</p>
+<p>Run the installed Linux CLI locally. Replace both example paths with reviewed inputs.</p>
+<code>rigboop probe --asset bench-01 --calibration ./follower.json --port /dev/ttyACM0 --json &gt; readback.json</code>
+<p>Open readback.json and the reviewed calibration here. Imported files cannot prove the physical device identity, joint alignment, wiring or calibration accuracy. The browser sends no commands.</p></details>
+<details><summary>Motor readings</summary><div id="registers">No readings.</div></details>
+</div></section></div>
+<section class="pane review">
+<div class="panelhead">Team review <button class="link" id="export">Export review ↓</button></div>
+<div class="pad"><div class="row"><button class="btn" id="read">Open CSV or review</button><button class="btn" id="check">Check rig.json</button><button class="link" id="savePath">Motion CSV ↓</button><button class="link" id="template">CSV template ↓</button></div>
+<input type="file" hidden id="rig" accept=".json">
+<div id="checks"></div>
+<details id="measuredSection"><summary>Compare measured motion</summary>
+<p>Open planned joint positions above, or teach at least two poses. Add an encoder CSV using the same joint names, seconds, radians and metres. Synchronize both logs to the same event first. Comparison aligns their first samples, uses linear interpolation and requires equal durations. Use unwrapped continuous angles.</p>
+<div class="row"><button class="btn" id="measure">Add measured CSV</button></div>
+<input type="file" id="measureFile" accept=".csv" hidden>
+<div id="deviation"></div>
+<p>Select a joint result to see the planned pose at peak error. Sensor identity and accuracy are unverified. Scan motion checks the active path. To scan measured positions, open that CSV as the active path above.</p></details><p id="mapping"></p><details><summary>Model and joint details</summary><div id="spec"></div></details></div>
+</section>
+<section class="pane review" id="records">
+<div class="panelhead">Safety evidence <button class="link" id="pack">Download evidence ↓</button></div>
+<div class="pad">
+<p>Prepare a review for the cell integrator. This record cannot certify equipment or authorize operation. Attachments stay local. The export includes motion and register readings. For attached documents it stores only file names, sizes and fingerprints.</p>
+<div class="reviewFields"><label>Cell / asset ID<input maxlength="120" id="asset" placeholder="Line 2 · station 4"></label><label>Configuration revision<input maxlength="120" id="revision" placeholder="Drawing or build ID"></label><label>Review owner<input maxlength="120" id="owner" placeholder="Responsible engineer"></label></div>
+<div id="evidenceList"></div>
+<label>Open hazards and actions<textarea id="actionsOpen" rows="2" maxlength="4000" placeholder="Record unresolved issues, owners and follow-up tests."></textarea></label>
+<div id="evidenceStatus" role="status"></div>
+<p>Example references for the assessor include <a class="link" href="https://www.iso.org/standard/73934.html">ISO 10218-2:2025</a> and <a class="link" href="https://www.osha.gov/otm/section-4-safety-hazards/chapter-4">OSHA robot system guidance</a>. The applicable requirements depend on the installation and jurisdiction.</p>
+</div></section>
+<div class="notes">
+<details><summary>How do I bring in a real robot?</summary><p>Choose <b>Open URDF</b> or drop one expanded .urdf file anywhere here. Include its STL files in the same selection for the actual shapes. Without meshes, inspect the joint skeleton. If your team uses Xacro, expand it in your own ROS workspace first. Robot photos and calibration values alone cannot describe the linkage.</p><p>Supports a single connected tree with fixed, revolute, continuous, prismatic and mimic joints. Geometry supports boxes, spheres, cylinders and local STL. Other meshes, textures, transmissions and dynamics are omitted. Continuous sliders show one turn around the current position. Dragging follows the camera plane and can stop short of unreachable targets.</p>
+<div class="row"><button class="link" id="sample">Restore example</button><a class="link" href="/workcell.urdf" download>Download example URDF ↓</a></div></details>
+<details><summary>Use a recording or share with a teammate</summary><p>Export a plain CSV with <code>time_s</code> and one named column per independent joint. Use increasing seconds, radians and metres. Use the template for the current model. The viewer checks position bounds and average segment speeds against declared limits, including coupled joints. It rejects out-of-range input. Taught poses use linear interpolation and allow at least one second per step.</p>
+<p>Compare a Rigboop rig.json to check names and duplicate IDs. URDF order is not controller order. For camera, calibration and dataset checks, use the <a class="link" href="/#install">Rigboop CLI</a>. Send the review JSON and the same URDF and STL assets to a teammate. Open the model first, then the review. Model and STL fingerprints are recorded separately. Review files contain joint names and positions. Check before sharing.</p></details>
+</div>
+<p class="legal">Local browser preview only. No actuator commands, dynamics or safety approval. Collision results are estimates. Opening another robot or refreshing clears this session. Download evidence first.</p>
+</main>
+<script type="module" src="/robot.js"></script></body></html>

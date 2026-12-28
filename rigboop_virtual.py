@@ -22,11 +22,19 @@ def respond(frame, calibration, fault):
     if problem == "timeout":
         return b""
     offset = m["homing_offset"] + (7 if problem == "offset" else 0)
-    registers = bytearray(33)
+    registers = bytearray(67)
     registers[3:5] = (2825 if problem == "model" else 777).to_bytes(2, "little")
     registers[9:11] = m["range_min"].to_bytes(2, "little")
     registers[11:13] = (m["range_max"] - int(problem == "limit")).to_bytes(2, "little")
     registers[31:33] = (abs(offset) | (0x800 if offset < 0 else 0)).to_bytes(2, "little")
+    registers[13:16] = bytes([75, 140, 55])
+    registers[33] = int(problem == "mode")
+    registers[40] = int(problem == "torque")
+    ticks = 10 if problem == "position" else 2048 + 17 * (problem == "fixture")
+    registers[56:58] = ticks.to_bytes(2, "little")
+    registers[62] = 42 if problem == "voltage" else 79
+    registers[63] = 80 if problem == "temperature" else 26
+    registers[66] = int(problem == "moving")
     payload = registers[addr:addr + length]
     status = bytes([4 if problem == "wrong-id" else mid, len(payload) + 2,
                     1 if problem == "status" else 0]) + payload

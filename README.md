@@ -1,8 +1,8 @@
-![Rigboop · Preflight checks for LeRobot](rigboop.svg)
+![Rigboop · Robot hardware preflight](rigboop.svg)
 
 <p align="center">
   <a href="https://github.com/priiyanshuraj/rigboop/actions/workflows/ci.yml"><img alt="Rigboop CI" src="https://github.com/priiyanshuraj/rigboop/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  &nbsp; <a href="https://github.com/priiyanshuraj/rigboop/releases/tag/v1.0.0"><strong>Download v1.0</strong></a>
+  &nbsp; <a href="https://github.com/priiyanshuraj/rigboop/releases/tag/v1.1.0"><strong>Download v1.1</strong></a>
   &nbsp; · &nbsp; <a href="#quickstart">Quickstart</a>
   &nbsp; · &nbsp; <a href="#github-actions">GitHub Actions</a>
   &nbsp; · &nbsp; <a href="https://rigboop.vercel.app/">Website ↗</a>
@@ -10,19 +10,36 @@
   &nbsp; · &nbsp; <a href="CHANGELOG.md">Changelog</a>
 </p>
 
-**Catch a missing camera, a bad recording or a changed calibration before you run a robot policy.**
+**Check the feedback from a physical robot and catch changes between review and deployment.**
 
-Rigboop reads your local LeRobot recording, policy export and robot files. It tells you which checks ran, what failed and where to look next. One C++17 executable for Linux x86-64. Offline checks need no Python, GPU, ROS or robot.
+Rigboop reads joint positions from your controller. It flags missing axes, timing gaps, controller faults, limit violations and unexpected speed. Run it on the robot PC or check a captured log in CI. One native Linux x86-64 binary. No cloud account, Python or ROS needed for the core CLI. The optional ROS 2 subscriber is C++17 too.
+
+[Hardware setup](HARDWARE.md) · [Review my robot](https://rigboop.vercel.app/robot) · [Deployment checks](HARDWARE.md#3-catch-a-deployment-that-differs-from-the-review)
 
 ## Quickstart
 
-Install once. The [installer](install.sh) checks the release archive against a pinned SHA-256 digest and puts the executable in `~/.local/bin`. It uses `curl`, `tar` and `sha256sum`, without sudo or shell configuration changes.
+Install the checksum-verified release into `~/.local/bin`.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/priiyanshuraj/rigboop/v1.0.0/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/priiyanshuraj/rigboop/v1.1.0/install.sh | sh
+~/.local/bin/rigboop monitor profile.json --input measured.csv
 ```
 
-From your LeRobot project, run `~/.local/bin/rigboop analyze`. To try it without a project, run the virtual arm with a deliberate calibration error.
+Use a [hardware profile](HARDWARE.md#1-monitor-a-real-controller) with your controller's joint names, units, bounds, speed limits and sample timing. Adapt the [example profile](example-profile.json) or export a draft from [your URDF](https://rigboop.vercel.app/robot). Review it before use. The CSV starts with `time_s` and a column for each named joint. To read a bounded live stream, omit `--input` and pipe CSV or JSON Lines to stdin.
+
+| Your hardware workflow | Start here |
+| --- | --- |
+| Any controller with named position feedback | `rigboop monitor profile.json --input measured.csv` |
+| ROS 2 with JointState | [Read-only topic subscriber](HARDWARE.md#ros-2) |
+| Dedicated SO-101 follower | [Read servo telemetry and compare a fixture](HARDWARE.md#optional-direct-adapter-for-feetech-sts3215) |
+| Compare measured motion with a plan and inspect collisions | `rigboop studio` writes a local browser app |
+| Check artifacts against an independently reviewed deployment | `rigboop gate ./cell --pin "$REVIEW_SHA256"` |
+| LeRobot recording and policy | `rigboop analyze ./project` |
+
+The monitor is vendor-independent at the feedback interface. Direct USB support is limited to the listed adapter. Measurements and exported review records cannot establish safe motion or certify an installation. No physical robot was used during release testing.
+
+<details>
+<summary><strong>Try a hardware-free example</strong></summary>
 
 ```sh
 export PATH="$HOME/.local/bin:$PATH"
@@ -40,17 +57,16 @@ virtual | 6/6 STS3215 motors read
 
 **Exit 1 is the expected result.** The virtual elbow is seven ticks off. Run `rigboop demo` for the passing case. Both use the live serial client on a temporary virtual port. Neither opens a physical adapter.
 
-<details>
-<summary><strong>Other installation options and virtual faults</strong></summary>
+**Offline installation and virtual faults**
 
-Set `RIGBOOP_BIN_DIR` in the environment of the installer to change the destination. For offline installation, download the [release archive](https://github.com/priiyanshuraj/rigboop/releases/tag/v1.0.0) and the matching installer, then run the following in the same directory.
+Set `RIGBOOP_BIN_DIR` in the environment of the installer to change the destination. For offline installation, download the [release archive](https://github.com/priiyanshuraj/rigboop/releases/tag/v1.1.0) and the matching installer, then run the following in the same directory.
 
 ```sh
 RIGBOOP_ARCHIVE="$PWD/rigboop-linux-x86_64.tar.gz" sh install.sh
 ~/.local/bin/rigboop --engine
 ```
 
-The virtual arm supports `offset`, `limit` and `model` for mismatches, plus `timeout`, `wrong-id`, `status`, `short` and `checksum` for communication errors. For a visual explanation, the separate [motion playground](https://rigboop.vercel.app/playground) simulates a two-link arm.
+The virtual arm supports `offset`, `limit` and `model` for mismatches, plus `timeout`, `wrong-id`, `status`, `short` and `checksum` for communication errors. For a visual explanation, the separate [motion playground](https://rigboop.vercel.app/playground) shows a pick-and-place example.
 
 </details>
 
@@ -170,7 +186,7 @@ From the repository root, run `rigboop analyze --ci`. On a passing run it create
 Already have an Ubuntu x86-64 job? Add this step after checkout and after making your data available.
 
 ```yaml
-- uses: priiyanshuraj/rigboop@v1.0.0
+- uses: priiyanshuraj/rigboop@v1.1.0
   with:
     root: ./training-run
     require: dataset,model_config,hardware_files
@@ -218,7 +234,7 @@ See the [LeRobot SO-101 guide](https://huggingface.co/docs/lerobot/main/en/so101
 
 ## Under the hood
 
-The v1.0.0 Linux executable runs discovery, Parquet scans, model checks, baseline comparisons and the serial protocol in C++17. [The native serial client](serial.hpp) uses Linux terminal settings, exclusive advisory locking and bounded reads. [The emulator](virtual.hpp) runs on a separate pseudo-terminal. The CLI has no Python runtime dependency. The older Python implementation remains available for Hub downloads and as a reference for testing.
+The v1.1.0 Linux executable runs discovery, Parquet scans, model checks, baseline comparisons and the serial protocol in C++17. [The native serial client](serial.hpp) uses Linux terminal settings, exclusive advisory locking and bounded reads. [The emulator](virtual.hpp) runs on a separate pseudo-terminal. The CLI has no Python runtime dependency. The older Python implementation remains available for Hub downloads and as a reference for testing.
 
 <details>
 <summary><strong>Build the binary and test it without Python</strong></summary>

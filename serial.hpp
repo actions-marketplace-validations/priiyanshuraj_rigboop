@@ -74,7 +74,9 @@ inline Byte checksum(const Bytes &buf) {
 // Serial writes are limited to individually addressed READ requests.
 inline Bytes request(int id,int address,int size) {
     need(id>=1 && id<=6 && ((address==3 && size==2) || (address==9 && size==4) ||
-                           (address==31 && size==2)), "Unsupported register read");
+                           (address==31 && size==2) || (address==9 && size==7) ||
+                           (address==31 && size==3) || (address==40 && size==1) ||
+                           (address==56 && size==8) || (address==66 && size==1)), "Unsupported register read");
     Bytes cmd{255,255,Byte(id),4,2,Byte(address),Byte(size)};
     cmd.push_back(checksum(cmd));
     return cmd;
@@ -136,7 +138,7 @@ inline void inspect(const string &device,const J &cal,Report &r,bool simulated=f
     validate_calibration(cal);
     need(simulated || env("GITHUB_ACTIONS","").empty(),"Live checks are disabled on GitHub Actions");
     auto &bus=r.data["bus"];
-    bus={{"source",simulated?"virtual":"serial"},{"motors",J::object()}};
+    bus={{"source",(simulated||fs::canonical(device).string().rfind("/dev/pts/",0)==0)?"virtual":"serial"},{"motors",J::object()}};
     Port port(device);
     int id=0;
     for (string name : joints) {

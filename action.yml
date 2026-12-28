@@ -1,8 +1,29 @@
 name: Rigboop preflight
-description: Run the native Rigboop CLI on local LeRobot artifacts
+description: Check measured hardware feedback, reviewed robot cells or LeRobot artifacts
 inputs:
+  mode:
+    description: analyze, monitor or gate
+    default: analyze
+  profile:
+    description: Reviewed feedback profile for monitor or gate
+    default: ''
+  pin:
+    description: Independently reviewed evidence SHA-256 for gate
+    default: ''
+  gate-require:
+    description: Required cell evidence, comma-separated
+    default: ''
+  max-deg:
+    description: Maximum reported tracking error in degrees
+    default: ''
+  max-mm:
+    description: Maximum reported tracking error in mm
+    default: ''
+  max-age-hours:
+    description: Maximum export age and probe age in hours
+    default: ''
   root:
-    description: Directory containing the project
+    description: Project or cell directory, or controller log path in monitor mode
     default: '.'
   require:
     description: Comma-separated checks that must run
@@ -28,11 +49,32 @@ runs:
     - name: Check local artifacts
       shell: bash
       env:
+        MODE: ${{ inputs.mode }}
+        PROFILE: ${{ inputs.profile }}
+        REVIEW_PIN: ${{ inputs.pin }}
+        GATE_REQUIRE: ${{ inputs.gate-require }}
+        MAX_DEG: ${{ inputs.max-deg }}
+        MAX_MM: ${{ inputs.max-mm }}
+        MAX_AGE: ${{ inputs.max-age-hours }}
         MAX_STEP: ${{ inputs.max-step }}
         PROJECT_ROOT: ${{ inputs.root }}
         REQUIRED_CHECKS: ${{ inputs.require }}
       run: |
         set -euo pipefail
-        args=(analyze --require "$REQUIRED_CHECKS")
-        if [[ -n "$MAX_STEP" ]]; then args+=(--max-step "$MAX_STEP"); fi
+        case "$MODE" in
+          analyze)
+            args=(analyze --require "$REQUIRED_CHECKS")
+            if [[ -n "$MAX_STEP" ]]; then args+=(--max-step "$MAX_STEP"); fi ;;
+          monitor)
+            args=(monitor --input "$PROJECT_ROOT")
+            PROJECT_ROOT="${PROFILE:?Set a feedback profile}" ;;
+          gate)
+            args=(gate --pin "${REVIEW_PIN:?A protected evidence pin is required}")
+            if [[ -n "$PROFILE" ]]; then args+=(--profile "$PROFILE"); fi
+            if [[ -n "$GATE_REQUIRE" ]]; then args+=(--require "$GATE_REQUIRE"); fi
+            if [[ -n "$MAX_MM" ]]; then args+=(--max-mm "$MAX_MM"); fi
+            if [[ -n "$MAX_DEG" ]]; then args+=(--max-deg "$MAX_DEG"); fi
+            if [[ -n "$MAX_AGE" ]]; then args+=(--max-age-hours "$MAX_AGE"); fi ;;
+          *) echo "Unknown Rigboop mode" >&2; exit 2 ;;
+        esac
         rigboop "${args[@]}" --markdown -- "$PROJECT_ROOT" | tee -a "$GITHUB_STEP_SUMMARY"

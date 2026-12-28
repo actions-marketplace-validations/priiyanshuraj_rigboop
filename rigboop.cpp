@@ -1,6 +1,10 @@
 #include "virtual.hpp"
 #include "reporting.hpp"
 #include <sstream>
+#include "gate.hpp"
+#include "cell-example.hpp"
+extern "C" const char rb_studio_begin[], rb_studio_end[];
+asm(".pushsection .rodata\nrb_studio_begin:\n.incbin \"build/native/studio.html\"\nrb_studio_end:\n.popsection");
 
 namespace rb {
 struct Options {
@@ -8,15 +12,22 @@ struct Options {
     std::map<string,string> paths;
     string port,fault,required;
     double max_step=-1;
-    bool live=false,ci=false;
+    bool live=false,ci=false,test_pty=false;
 };
 const string help=string("Rigboop ")+version+R"( | Native LeRobot preflight for Linux x86-64
+  rigboop monitor PROFILE.json [--input LOG.csv|LOG.jsonl] [--timeout-ms N]
+  rigboop discover
+  rigboop probe --asset ID --port DEVICE --calibration FILE [--reference JSON --max-ticks N]
   rigboop demo [--fault offset|limit|model|status|wrong-id|timeout|short|checksum]
+  rigboop studio
+  rigboop example-cell NEW_DIRECTORY
+  rigboop gate CELL_DIR --pin SHA256 [--profile PROFILE.json]
+             [--require feedback,serial,probe,tracking,records,adjacent,collision-only]
+             [--max-mm N] [--max-deg N] [--max-age-hours N]
   rigboop init NEW_DIRECTORY
   rigboop doctor [PROJECT]
   rigboop snapshot [PROJECT]
   rigboop diff BEFORE.json AFTER.json
-  rigboop discover
   rigboop analyze [PROJECT] [--dataset DIR] [--model PATH] [--rig FILE]
                   [--calibration FILE] [--live [--port DEVICE]] [--ci]
                   [--weights FILE] [--baseline FILE] [--require CHECKS] [--max-step NUMBER]
@@ -34,7 +45,7 @@ Options arguments(int argc,char **argv) {
     o.command=argv[1];
     auto cmd=o.command;
     bool project=cmd=="analyze",file=cmd=="calibration",verify=cmd=="verify"||cmd=="check"||cmd=="lock";
-    need(cmd=="snapshot"||cmd=="diff"||cmd=="init"||cmd=="doctor"||project||file||verify||cmd=="scan"||cmd=="model"||cmd=="discover"||cmd=="demo","Unknown command");
+    need(cmd=="monitor"||cmd=="probe"||cmd=="studio"||cmd=="gate"||cmd=="example-cell"||cmd=="snapshot"||cmd=="diff"||cmd=="init"||cmd=="doctor"||project||file||verify||cmd=="scan"||cmd=="model"||cmd=="discover"||cmd=="demo","Unknown command");
     std::set<string> seen;
     bool positional=false,end=false;
     for(int i=2;i<argc;++i) {
@@ -48,34 +59,40 @@ Options arguments(int argc,char **argv) {
                 positional=true;
                 continue;
             }
-            need(!positional && cmd!="discover" && cmd!="demo","Unexpected argument "+a);
+            need(!positional && cmd!="probe" && cmd!="studio" && cmd!="discover" && cmd!="demo","Unexpected argument "+a);
             positional=true;
-            if (project || cmd=="snapshot" || cmd=="init" || cmd=="doctor") o.root=a;
+            if (cmd=="monitor"||cmd=="gate"||cmd=="example-cell"||project || cmd=="snapshot" || cmd=="init" || cmd=="doctor") o.root=a;
             else o.paths[file?"calibration":"dataset"]=a;
             continue;
         }
         need(seen.insert(a).second,"Duplicate flag "+a);
         if (a=="--json" || a=="--markdown") continue;
         if (a=="--live" && (project||file)) {o.live=true;continue;}
+        if (a=="--test-pty" && cmd=="probe"){o.test_pty=true;continue;}
         if (a=="--ci" && project) {o.ci=true;continue;}
         need(i+1<argc,"Missing value or unknown flag "+a);
         string value=argv[++i];
         need(!value.empty() && value.rfind("--",0)!=0,"Missing value for "+a);
-        if (a=="--port" && (project||file)) o.port=value;
+        if (cmd=="monitor" && (a=="--input"||a=="--timeout-ms")) o.paths[a.substr(2)]=value;
+        else if (cmd=="probe" && (a=="--port"||a=="--asset"||a=="--calibration"||a=="--reference"||a=="--max-ticks"))
+            o.paths[a.substr(2)]=value;
+        else if (cmd=="gate" && (a=="--profile"||a=="--pin"||a=="--max-mm"||a=="--max-deg"||a=="--max-age-hours"))
+            o.paths[a.substr(2)]=value;
+        else if (a=="--port" && (project||file)) o.port=value;
         else if (a=="--fault" && cmd=="demo") o.fault=value;
         else if (a=="--max-step" && (project || cmd=="scan")) {
             J limit=parse(value);
             need(limit.is_number() && limit>=0,"--max-step requires a nonnegative number");
             o.max_step=limit.get<double>();
         }
-        else if (a=="--require" && project) o.required=value;
+        else if (a=="--require" && (project||cmd=="gate")) o.required=value;
         else if (((a=="--model"||a=="--weights") && (project||verify||cmd=="model")) ||
                  ((a=="--rig"||a=="--calibration") && (project||verify)) ||
                  (a=="--baseline" && (project||cmd=="check"||cmd=="lock")) ||
                  (a=="--dataset" && project)) o.paths[a.substr(2)]=value;
         else throw std::runtime_error("Unknown option "+a);
     }
-    need(project || cmd=="snapshot" || cmd=="doctor" || cmd=="discover" || cmd=="demo" || positional,"Missing file or directory");
+    need(cmd=="probe" || cmd=="studio" || project || cmd=="snapshot" || cmd=="doctor" || cmd=="discover" || cmd=="demo" || positional,"Missing file or directory");
     if (cmd=="diff") need(o.paths.size()==2,"Expected two calibration files");
     need(o.port.empty()||o.live,"--port requires --live");
     need(!o.live || (!o.ci && env("GITHUB_ACTIONS","").empty()),"Live checks are local only");
@@ -149,6 +166,42 @@ jobs:
     r.data["workflow"]=dest.string();
 }
 void run(Options o,Report &r) {
+    if(o.command=="monitor"){
+        Feedback f(read_json(o.root),r);
+        if(o.paths.count("input")){
+            need(!o.paths.count("timeout-ms"),"--timeout-ms only applies to stdin");
+            auto path=fs::path(o.paths.at("input"));
+            Gate file(path.parent_path(),r);
+            auto data=file.read(path.filename().string());
+            Hash h;h.add(data.data(),data.size());r.data["feedback"]["input_sha256"]=h.finish();
+            f.bytes(data);
+        }else{
+            int timeout=o.paths.count("timeout-ms")?integer(parse(o.paths.at("timeout-ms")),1,600000,"timeout-ms"):5000;
+            f.stream(timeout);
+        }
+        return;
+    }
+    if (o.command=="probe"){
+        auto &p=o.paths;
+        need(p.count("reference")==p.count("max-ticks"),"Pair --reference with --max-ticks");
+        int ticks=p.count("max-ticks")?integer(parse(p.at("max-ticks")),0,4095,"--max-ticks"):0;
+        return probe(p["port"],p["asset"],p["calibration"],p["reference"],ticks,o.test_pty,r);
+    }
+    if (o.command=="studio") {
+        create_new("rigboop-studio.html",string(rb_studio_begin,rb_studio_end));
+        r.data["studio"]="rigboop-studio.html";
+        r.checked("offline_studio");return;
+    }
+    if (o.command=="example-cell") return example_cell(o.root,r);
+    if (o.command=="gate") {
+        Gate g(o.root,r);g.policy(o.required);g.profile=o.paths["profile"];
+        for(auto [key,limit]:std::map<string,double*>{{"max-mm",&g.mm},{"max-deg",&g.deg},{"max-age-hours",&g.hours}})
+            if(o.paths.count(key)){
+                *limit=Gate::number(o.paths.at(key));
+                need(*limit>=0,"Policy thresholds must be nonnegative");
+            }
+        g.run(o.paths["pin"]);return;
+    }
     if (o.command=="diff")
         return diff_calibration(read_json(o.paths.at("before")),read_json(o.paths.at("after")),r);
     if (o.command=="init") return demo("",r,o.root);
@@ -260,7 +313,7 @@ void render(const J &data) {
         for (auto &[kind,files]:data.at("candidates").items())
             std::cout<<"  "<<kind<<" "<<files.dump()<<"\n";
     }
-    for (auto key : {"baseline_path","sample","adapters","calibrations","workflow"})
+    for (auto key : {"baseline_path","sample","adapters","calibrations","workflow","studio","example_pin"})
         if (data.contains(key)) std::cout<<key<<" "<<data.at(key)<<"\n";
     if (data.contains("changes")) {
         for (const auto &c:data.at("changes")) {
@@ -274,6 +327,19 @@ void render(const J &data) {
         std::cout<<code<<" ("<<entry.at("count")<<")\n";
         for (auto &e : entry.at("examples")) std::cout<<"  "<<e.get<string>()<<"\n";
         std::cout<<"  Next: "<<entry.at("hint").get<string>()<<"\n";
+    }
+    if(data.contains("feedback")&&data.at("feedback").contains("samples")){
+        const auto &f=data.at("feedback");
+        std::cout<<f.at("asset")<<" | "<<f.at("samples")<<" samples | max gap "<<f.at("max_gap_ms")<<" ms\n";
+        for(auto &[joint,d]:f.at("joints").items())
+            std::cout<<"  "<<joint<<"  "<<d.at("min")<<" .. "<<d.at("max")<<" "<<d.at("unit").get<string>()
+                     <<" | peak "<<d.at("peak_speed")<<"/s\n";
+    }
+    if (data.contains("probe")&&data.contains("bus")) {
+        for(auto &[name,m]:data.at("bus").at("motors").items())
+            std::cout<<"  "<<name<<"  position "<<m.at("position_ticks")<<" ticks | voltage "
+                     <<m.at("voltage_raw")<<" raw | temperature "<<m.at("temperature_raw")
+                     <<" raw | torque "<<m.at("torque")<<" | moving "<<m.at("moving")<<"\n";
     }
     if (data.contains("bus")) {
         auto &bus=data.at("bus");

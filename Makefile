@@ -22,7 +22,12 @@ $(DEPS)/json.hpp:
 	echo 'aaf127c04cb31c406e5b04a63f1ae89369fccde6d8fa7cdda1ed4f32dfc5de63  $@.tmp' | sha256sum -c -
 	mv $@.tmp $@
 
-build/native/rigboop.o: rigboop.cpp reporting.hpp native.hpp serial.hpp virtual.hpp recording.hpp deployment.hpp $(DEPS)/duckdb.h $(DEPS)/json.hpp
+build/native/studio.html: make-studio.sh robot.html site.css lab.css robot.css robot.js robot-view.js inspection.js contacts.js urdf.js bvh.js three.js mark.svg workcell.urdf
+	mkdir -p build/native
+	sh make-studio.sh > $@.tmp
+	mv $@.tmp $@
+
+build/native/rigboop.o: rigboop.cpp gate.hpp feedback.hpp probe.hpp cell-example.hpp build/native/studio.html reporting.hpp native.hpp serial.hpp virtual.hpp recording.hpp deployment.hpp $(DEPS)/duckdb.h $(DEPS)/json.hpp
 	mkdir -p build/native
 	$(CXX) -O2 -std=c++17 -Wall -Wextra -I$(DEPS) -c $< -o $@
 
@@ -30,4 +35,6 @@ $(BIN): build/native/rigboop.o Makefile
 	$(CXX) -static -s $< -o $@ -Wl,--start-group $(DEPS)/*.a -Wl,--end-group -lcrypto $(JITTER) -lz -lzstd -pthread -ldl -lm
 
 test-native: native
+	$(CXX) -std=c++17 -Wall -Wextra test_joint_stream.cpp -o build/native/test-joints
+	build/native/test-joints | $(BIN) monitor example-profile.json
 	sh test-native.sh $(BIN)

@@ -1,0 +1,11 @@
+
+{
+  "schema": "rigboop.feedback.1",
+  "asset": "assembly-04",
+  "min_samples": 3,
+  "max_gap_ms": 60,
+  "joints": [
+    {"name":"turn","unit":"rad","continuous":true,"max_speed":2},
+    {"name":"lift","unit":"m","min":0,"max":0.5,"max_speed":0.4}
+  ]
+}

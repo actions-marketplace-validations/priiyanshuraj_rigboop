@@ -4,8 +4,19 @@
 namespace rb {
 inline string hint(const string &code) {
     const auto group=code.substr(0,code.find('.'));
+    if (group=="feedback") return "Check the controller log, clock, units and reviewed joint limits.";
+    if (code=="gate.pin") return "Restore the reviewed evidence or request a new independent review.";
+    if (code=="gate.contact") return "Open the path in Studio and jump to the first recorded contact.";
+    if (code=="gate.motion") return "Compare the deployed trajectory to the reviewed Motion CSV.";
+    if (code=="gate.serial") return "Compare the serial report and calibration with the reviewed follower.";
+    if (code=="gate.tracking") return "Review measured errors and configure the relevant degree or mm limits.";
+    if (code=="gate.artifact") return "Restore the reviewed artifact or repeat the review for this revision.";
+    if (group=="gate") return "Resolve the evidence gap and repeat the cell review.";
     if (group=="discovery") return "Review the inventory and give analyze explicit paths.";
     if (group=="action") return "Inspect consecutive frames and check the units of the step limit.";
+    if (code=="serial.fixture") return "Review the fixture setup, encoder readings and calibration before further use.";
+    if (code=="serial.moving"||code=="serial.torque") return "Stop the check and have an operator verify isolation and controller state.";
+    if (code=="serial.voltage"||code=="serial.temperature") return "Have the integrator review power, temperature and device limits.";
     if (group=="serial" || group=="calibration")
         return "Compare the saved settings to a reviewed calibration for the same follower.";
     if (group=="model" && code.find("camera")!=string::npos)

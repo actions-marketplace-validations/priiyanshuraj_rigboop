@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-labelledby="title desc">
-  <title id="title">Rigboop · Preflight checks for LeRobot</title>
+  <title id="title">Rigboop · Robot hardware preflight</title>
   <desc id="desc">A robotic gripper holds a mint check mark. Its elbow is marked with a dashed orange calibration arc.</desc>
   <defs>
     <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r="1.2" fill="#32404b"/></pattern>
@@ -20,7 +20,7 @@
       <text x="50" y="11" font-family="monospace" font-size="17" letter-spacing="3" fill="#82e7cc">ROBOTICS  /  CLI</text>
     </g>
     <text x="48" y="167" font-size="110" letter-spacing="-5" font-weight="bold" fill="#f3f8fa">Rigboop<tspan fill="#68e7c0">.</tspan></text>
-    <text x="54" y="232" fill="#c4d1dd" font-size="32">Preflight checks for LeRobot</text>
+    <text x="54" y="232" fill="#c4d1dd" font-size="32">Robot hardware preflight</text>
   </g>
   <g fill="none" stroke-linecap="round" stroke-linejoin="round">
     <path d="M621 265H1147M685 259V271M808 259V271M1030 259V271" stroke="#536977" stroke-width="2"/>
