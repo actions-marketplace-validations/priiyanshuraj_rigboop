@@ -1,6 +1,5 @@
 """Black-box integration tests for the native CLI, with no tools on its PATH."""
 import json
-import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -112,3 +111,58 @@ class ProjectTests(unittest.TestCase):
         path.write_text(json.dumps(config))
         issue = self.cli("analyze", self.root, code=1)["issues"]["model.camera_missing"]
         self.assertIn("camera views", issue["hint"])
+
+    def test_snapshot_is_create_only_and_detects_drift(self):
+        result = self.cli("snapshot", self.root)
+        lock = self.root / "robot.lock.json"
+        self.assertEqual(result["baseline_path"], str(lock))
+        original = lock.read_bytes()
+        self.cli("snapshot", self.root, code=2)
+        self.assertIn("baseline_compared", self.cli("analyze", self.root)["checks"])
+        path = self.root / "calibration.json"
+        cal = json.loads(path.read_text())
+        cal["elbow_flex"]["homing_offset"] = 7
+        path.write_text(json.dumps(cal))
+        report = self.cli("analyze", self.root, code=1)
+        self.assertIn("lock.calibration.elbow_flex changed", report["issues"]["drift"]["examples"])
+        self.assertEqual(original, lock.read_bytes())
+
+    def test_snapshot_requires_a_passing_complete_project(self):
+        path = self.root / "config.json"
+        config = json.loads(path.read_text())
+        config["output_features"]["action"]["shape"] = [5]
+        path.write_text(json.dumps(config))
+        self.cli("snapshot", self.root, code=1)
+        path.unlink()
+        self.cli("snapshot", self.root, code=2)
+        self.assertFalse((self.root / "robot.lock.json").exists())
+
+    def test_sample_cannot_be_used_live(self):
+        for cmd, arg in [("calibration", self.root / "calibration.json"), ("analyze", self.root)]:
+            result = self.cli(cmd, arg, "--live", "--port", "/missing", code=2)
+            self.assertIn("Synthetic sample", result["issues"]["input"]["examples"][0])
+
+    def test_report_contract(self):
+        for status, code, args in [("PASS", 0, ("analyze", self.root)),
+                                   ("FAIL", 1, ("demo", "--fault", "model")),
+                                   ("ERROR", 2, ("scan", self.work))]:
+            report = self.cli(*args, code=code)
+            self.assertEqual((report["status"], report["exit_code"]), (status, code))
+            self.assertEqual(report["schema_version"], 1)
+            self.assertIsInstance(report["checks"], list)
+            for issue in report["issues"].values():
+                self.assertTrue(issue["hint"])
+                self.assertLessEqual(len(issue["examples"]), 3)
+
+    def test_quickstart_and_ci(self):
+        project = self.work / "sample"
+        self.cli("init", project)
+        self.cli("doctor", project)
+        self.cli("snapshot", project)
+        report = self.cli("analyze", project, "--ci")
+        self.assertEqual(report["checks"], ["dataset", "model_config", "hardware_files", "baseline_compared"])
+        version = subprocess.check_output([BINARY, "--version"], text=True).strip()
+        readme = (Path(__file__).parent / "README.md").read_text()
+        self.assertIn(f"rigboop/v{version}/install.sh", readme)
+        self.assertIn(f"priiyanshuraj/rigboop@v{version}", readme)
+        self.assertIn("baseline_compared", Path(report["workflow"]).read_text())

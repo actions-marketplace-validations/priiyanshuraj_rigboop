@@ -14,6 +14,7 @@ const string help=string("Rigboop ")+version+R"( | Native LeRobot preflight for 
   rigboop demo [--fault offset|limit|model|status|wrong-id|timeout|short|checksum]
   rigboop init NEW_DIRECTORY
   rigboop doctor [PROJECT]
+  rigboop snapshot [PROJECT]
   rigboop diff BEFORE.json AFTER.json
   rigboop discover
   rigboop analyze [PROJECT] [--dataset DIR] [--model PATH] [--rig FILE]
@@ -33,13 +34,14 @@ Options arguments(int argc,char **argv) {
     o.command=argv[1];
     auto cmd=o.command;
     bool project=cmd=="analyze",file=cmd=="calibration",verify=cmd=="verify"||cmd=="check"||cmd=="lock";
-    need(cmd=="diff"||cmd=="init"||cmd=="doctor"||project||file||verify||cmd=="scan"||cmd=="model"||cmd=="discover"||cmd=="demo","Unknown command");
+    need(cmd=="snapshot"||cmd=="diff"||cmd=="init"||cmd=="doctor"||project||file||verify||cmd=="scan"||cmd=="model"||cmd=="discover"||cmd=="demo","Unknown command");
     std::set<string> seen;
     bool positional=false,end=false;
     for(int i=2;i<argc;++i) {
         string a=argv[i];
         if (!end && a=="--") {end=true;continue;}
         if (end || a.rfind("-",0)!=0) {
+            need(!a.empty(),"Empty file or directory");
             if (cmd=="diff") {
                 need(!o.paths.count("after"),"Expected exactly two calibration files");
                 o.paths[positional?"after":"before"]=a;
@@ -48,7 +50,7 @@ Options arguments(int argc,char **argv) {
             }
             need(!positional && cmd!="discover" && cmd!="demo","Unexpected argument "+a);
             positional=true;
-            if (project || cmd=="init" || cmd=="doctor") o.root=a;
+            if (project || cmd=="snapshot" || cmd=="init" || cmd=="doctor") o.root=a;
             else o.paths[file?"calibration":"dataset"]=a;
             continue;
         }
@@ -73,7 +75,7 @@ Options arguments(int argc,char **argv) {
                  (a=="--dataset" && project)) o.paths[a.substr(2)]=value;
         else throw std::runtime_error("Unknown option "+a);
     }
-    need(project || cmd=="doctor" || cmd=="discover" || cmd=="demo" || positional,"Missing file or directory");
+    need(project || cmd=="snapshot" || cmd=="doctor" || cmd=="discover" || cmd=="demo" || positional,"Missing file or directory");
     if (cmd=="diff") need(o.paths.size()==2,"Expected two calibration files");
     need(o.port.empty()||o.live,"--port requires --live");
     need(!o.live || (!o.ci && env("GITHUB_ACTIONS","").empty()),"Live checks are local only");
@@ -157,8 +159,15 @@ void run(Options o,Report &r) {
         r.checked("passive_inventory");return;
     }
     const bool project=o.command=="analyze";
-    if (project) discover(o,r);
+    const bool snapshot=o.command=="snapshot";
+    if (project || snapshot) discover(o,r);
     auto &p=o.paths;
+    if (snapshot) {
+        need(!p.count("baseline"),"An existing baseline was found. Use analyze to check it.");
+        need(p.count("rig") && p.count("calibration") && p.count("model") && p.count("dataset"),
+             "A snapshot needs a dataset, model config, rig and calibration");
+        p["baseline"]=(fs::path(o.root)/"robot.lock.json").string();
+    }
     bool has_data=p.count("dataset");
     need(has_data || o.command=="calibration" || o.live,"No recording. Supply --dataset or try rigboop demo");
     need(!p.count("model") || has_data,"A model needs a dataset");
@@ -176,7 +185,7 @@ void run(Options o,Report &r) {
         config=read_json(file);
         policy(config,rec,r);
         auto tensors=file.parent_path()/"model.safetensors";
-        if (project && !p.count("weights") && fs::is_regular_file(tensors)) p["weights"]=tensors;
+        if ((project || snapshot) && !p.count("weights") && fs::is_regular_file(tensors)) p["weights"]=tensors;
         if (p.count("weights")) weights(p.at("weights"),config,r);
     }
     if (p.count("calibration")) {
@@ -190,12 +199,19 @@ void run(Options o,Report &r) {
     }
     if (p.count("baseline")) {
         auto current=baseline(rec,config,rig,cal,p["weights"]);
-        if (o.command=="lock") {
-            if (r.ok()) {create_new(p.at("baseline"),current.dump(2)+"\n");r.checked("baseline_created");}
+        if (o.command=="lock" || snapshot) {
+            if (r.ok()) {
+                create_new(p.at("baseline"),current.dump(2)+"\n");
+                r.data["baseline_path"]=p.at("baseline");
+                r.checked("baseline_created");
+            }
         } else {compare_lock(read_json(p.at("baseline")),current,r);r.checked("baseline_compared");}
     }
     if (o.live) {
         need(!cal.is_null(),"Specify --calibration FILE");
+        auto cal_dir=fs::canonical(p.at("calibration")).parent_path();
+        need(!fs::exists(cal_dir/".rigboop-sample") && (rig.is_null() || rig.at("robot_id")!="virtual"),
+             "Synthetic sample detected. Live mode needs a real follower calibration.");
         if (has_data) {
             auto type=rec.info.at("robot_type");
             need(type=="so101_follower" || type=="so_follower","Live checks require SO-101");
@@ -244,7 +260,7 @@ void render(const J &data) {
         for (auto &[kind,files]:data.at("candidates").items())
             std::cout<<"  "<<kind<<" "<<files.dump()<<"\n";
     }
-    for (auto key : {"sample","adapters","calibrations","workflow"})
+    for (auto key : {"baseline_path","sample","adapters","calibrations","workflow"})
         if (data.contains(key)) std::cout<<key<<" "<<data.at(key)<<"\n";
     if (data.contains("changes")) {
         for (const auto &c:data.at("changes")) {
@@ -270,8 +286,8 @@ int main(int argc,char **argv) {
     if (argc==1 || string(argv[1])=="--help" || (argc>2 && string(argv[2])=="--help")) {
         std::cout<<help;return 0;
     }
-    if (string(argv[1])=="--version") {std::cout<<version<<"\n";return 0;}
-    if (string(argv[1])=="--engine") {std::cout<<"C++17 standalone | DuckDB "<<duckdb_library_version()<<"\n";return 0;}
+    if (argc==2 && string(argv[1])=="--version") {std::cout<<version<<"\n";return 0;}
+    if (argc==2 && string(argv[1])=="--engine") {std::cout<<"C++17 standalone | DuckDB "<<duckdb_library_version()<<"\n";return 0;}
     Report report;
     const auto end=std::find(argv+1,argv+argc,string("--"));
     bool json=std::find(argv+1,end,string("--json"))!=end;
@@ -283,6 +299,7 @@ int main(int argc,char **argv) {
         code=report.ok()?0:1;
     }
     catch (const std::exception &e) {report.fail("input",e.what());code=2;}
+    report.data["exit_code"]=code;
     report.data["status"]=code==0?"PASS":code==1?"FAIL":"ERROR";
     for (auto &[key,issue]:report.data["issues"].items()) issue["hint"]=hint(key);
     if (json) std::cout<<report.data.dump(2,' ',false,J::error_handler_t::replace)<<"\n";

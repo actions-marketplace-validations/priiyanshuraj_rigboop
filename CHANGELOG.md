@@ -1,5 +1,11 @@
 # Rigboop release history
 
+## v1.0.0 · Repeatable preflight
+
+A complete project previously needed separate arguments to create and check its baseline. Run `rigboop snapshot` once after review, then `rigboop analyze` on every change. Snapshot includes a colocated ACT checkpoint and refuses to replace a lock. JSON reports carry `schema_version: 1` and an explicit exit code for integrations. Live mode rejects marked sample projects.
+
+The 1.0 scope is the Linux x86-64 CLI, local files and report format. The SO-101 serial client has only been tested on virtual ports.
+
 ## v0.9.0 · Reviewable CI reports
 
 Raw logs buried the scope of each check and could reveal local names. Use `--markdown` for a compact summary without raw file values or device IDs. The GitHub Action writes a job summary on pass and failure. Each issue now has a suggested next step.

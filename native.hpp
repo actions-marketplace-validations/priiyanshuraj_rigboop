@@ -19,7 +19,7 @@ using J = nlohmann::json;
 using std::string;
 using std::to_string;
 namespace fs = std::filesystem;
-constexpr const char *version = "0.9.0";
+constexpr const char *version = "1.0.0";
 constexpr const char *state = "observation.state";
 constexpr const char *action = "action";
 
@@ -74,7 +74,7 @@ inline void create_new(const fs::path &path, const string &text) {
     syscheck(::fsync(out.fd) == 0, "File sync failed");
 }
 struct Report {
-    J data = {{"version",version},{"engine","C++17"},{"checks",J::array()},{"issues",J::object()}};
+    J data = {{"schema_version",1},{"version",version},{"engine","C++17"},{"checks",J::array()},{"issues",J::object()}};
     void checked(const string &id) { data["checks"].push_back(id); }
     bool ok() const { return data.at("issues").empty(); }
     void fail(const string &code, const string &why) {

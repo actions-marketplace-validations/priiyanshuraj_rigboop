@@ -46,6 +46,7 @@ inline void demo(const string &fault,Report &r,const fs::path &output={}) {
     if (!output.empty()) {
         need(r.ok(),"Generated fixture did not pass checks");
         need(fs::create_directory(output),"Choose a new directory for the sample");
+        create_new(output/".rigboop-sample","Synthetic fixture. Never use to configure a robot.\n");
         fs::create_directory(output/"meta");
         fs::create_directory(output/"data");
         fs::copy_file(root/"data/sample.parquet",output/"data/sample.parquet");
